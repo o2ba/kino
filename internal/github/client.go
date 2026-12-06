@@ -48,7 +48,7 @@ type Review struct {
 	CommitID string          `json:"commit_id"`
 	Body     string          `json:"body"`
 	Event    string          `json:"event"`
-	Comments []ReviewComment `json:"comments"`
+	Comments []ReviewComment `json:"comments,omitempty"`
 }
 
 func (c *Client) PullRequest(ctx context.Context, repo string, number int) (PullRequest, error) {
