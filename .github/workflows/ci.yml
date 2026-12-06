@@ -32,3 +32,15 @@ jobs:
           tags: kino:ci
       - run: docker run --rm --entrypoint claude kino:ci --version
       - run: docker run --rm kino:ci help
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate

@@ -45,6 +45,41 @@ Receives GitHub webhook deliveries.
 
 Errors are JSON: `{"code": "invalid_signature", "message": "..."}`.
 
+## Deploying to Google Cloud
+
+The Terraform module in `terraform/` deploys the webhook service to Cloud Run and pulls the image of its own version through an Artifact Registry mirror of GHCR. A module ref and an image tag always match.
+
+1. Store the GitHub App's webhook secret in Secret Manager. The module only reads it, so the value never enters Terraform state.
+
+   ```sh
+   openssl rand -hex 32 | gcloud secrets create kino-webhook-secret --data-file=- --project my-project
+   ```
+
+2. Add the module and apply.
+
+   ```hcl
+   module "kino" {
+     source = "github.com/o2ba/kino//terraform?ref=v0.1.0"
+
+     project           = "my-project"
+     webhook_secret_id = "kino-webhook-secret"
+   }
+   ```
+
+3. Set the GitHub App's webhook URL to the `webhook_url` output, and its secret to the value from step 1.
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `project` | | Google Cloud project. |
+| `webhook_secret_id` | | Secret Manager secret holding the webhook secret. |
+| `region` | `us-east4` | Region for Cloud Run and the image mirror. |
+| `name` | `kino` | Prefix for every resource name. |
+| `labels` | `{}` | Labels added to every resource. |
+| `image` | this version of `ghcr.io/o2ba/kino` | Full image reference, to pin or use a fork. |
+| `max_instances` | `2` | Most webhook instances Cloud Run may start. |
+
+Outputs: `webhook_url`, `image`, `service_account_emails`.
+
 ## Claude authentication
 
 Kino runs Claude Code as published by Anthropic and accepts either credential:
