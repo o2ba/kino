@@ -50,6 +50,44 @@ variable "subagents" {
   }
 }
 
+variable "github_app_id" {
+  type        = number
+  description = "ID of the Kino GitHub App. Reviews are posted as this App."
+}
+
+variable "github_app_key_secret_id" {
+  type        = string
+  description = "Secret Manager secret ID, in this project, that holds the GitHub App's private key (PEM)."
+}
+
+variable "claude_auth" {
+  type        = string
+  description = "How Claude Code signs in: api_key (an Anthropic API key) or oauth_token (a subscription token from claude setup-token)."
+  default     = "api_key"
+
+  validation {
+    condition     = contains(["api_key", "oauth_token"], var.claude_auth)
+    error_message = "claude_auth is api_key or oauth_token."
+  }
+}
+
+variable "claude_secret_id" {
+  type        = string
+  description = "Secret Manager secret ID, in this project, that holds the Anthropic API key or the Claude subscription token."
+}
+
+variable "model" {
+  type        = string
+  description = "Model for the orchestrator and its sub-agents, such as sonnet or a full model ID. Claude Code's default when null."
+  default     = null
+}
+
+variable "effort" {
+  type        = string
+  description = "Effort level for the review, such as low, medium or high. Claude Code's default when null."
+  default     = null
+}
+
 variable "webhook_secret_id" {
   type        = string
   description = "Secret Manager secret ID, in this project, that holds the GitHub App webhook secret. It needs a version before the first apply."

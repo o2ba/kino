@@ -17,7 +17,6 @@ type Subagent struct {
 
 type Subagents map[string]Subagent
 
-// ParseSubagents reads the JSON object the Terraform module passes as KINO_SUBAGENTS, keyed by sub-agent name.
 func ParseSubagents(raw string) (Subagents, error) {
 	var subagents Subagents
 	if err := json.Unmarshal([]byte(raw), &subagents); err != nil {
