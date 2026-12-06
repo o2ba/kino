@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 
@@ -11,13 +12,10 @@ import (
 	"github.com/o2ba/kino/internal/webhook"
 )
 
-func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-
+func serve() error {
 	secret := os.Getenv("KINO_WEBHOOK_SECRET")
 	if secret == "" {
-		slog.Error("KINO_WEBHOOK_SECRET is not set")
-		os.Exit(1)
+		return errors.New("KINO_WEBHOOK_SECRET is not set")
 	}
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -29,10 +27,7 @@ func main() {
 	r := gin.New()
 	r.Use(gin.Recovery())
 	server.RegisterRoutes(r, handler)
-	if err := r.Run(":" + port); err != nil {
-		slog.Error("server stopped", "error", err)
-		os.Exit(1)
-	}
+	return r.Run(":" + port)
 }
 
 func logReviewRequest(ctx context.Context, r webhook.ReviewRequest) error {

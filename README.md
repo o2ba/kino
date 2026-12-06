@@ -15,11 +15,23 @@ A review that asks for changes opens with **Хочу перемен!**
 
 Only steps 1 and 2 exist so far.
 
-## Webhook service
+## Running it
+
+Kino is one image, `ghcr.io/o2ba/kino:<version>`, published for every `v*` tag. It holds the `kino` binary, the `claude` CLI from Anthropic's signed apt repository, and git.
 
 ```sh
-KINO_WEBHOOK_SECRET=... go run ./cmd/webhook
+docker run -p 8080:8080 -e KINO_WEBHOOK_SECRET=... ghcr.io/o2ba/kino:v0.1.0 serve
 ```
+
+Without Docker:
+
+```sh
+KINO_WEBHOOK_SECRET=... go run ./cmd/kino serve
+```
+
+### `kino serve`
+
+Receives GitHub webhook deliveries.
 
 | Variable | Meaning |
 | --- | --- |
@@ -35,4 +47,11 @@ Errors are JSON: `{"code": "invalid_signature", "message": "..."}`.
 
 ## Claude authentication
 
-Kino runs Claude Code as published by Anthropic. Teams and organizations should give it an [Anthropic API key](https://platform.claude.com/). A personal Claude subscription is meant for one person's own, ordinary use: read Anthropic's [authentication rules](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use) before using one.
+Kino runs Claude Code as published by Anthropic and accepts either credential:
+
+| Credential | Variable | Get it with |
+| --- | --- | --- |
+| Claude subscription token | `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token` |
+| Anthropic API key | `ANTHROPIC_API_KEY` | [Claude Console](https://platform.claude.com/) |
+
+A subscription token is for your own use on your own repositories. Teams and organizations should use an API key. See Anthropic's [authentication rules](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use).
