@@ -60,6 +60,15 @@ func TestCheckoutFetchesMissingBlobsWithAuth(t *testing.T) {
 		t.Errorf("git diff without auth: %v: %s", err, out)
 	}
 
+	diffFile, err := w.WriteDiff(ctx, base, head, "pull-request.diff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	written, err := os.ReadFile(filepath.Join(w.Dir, diffFile))
+	if err != nil || !strings.Contains(string(written), "func New()") || diffFile != ".kino/pull-request.diff" {
+		t.Errorf("%s = %q, %v", diffFile, written, err)
+	}
+
 	claudeMD, err := os.ReadFile(filepath.Join(w.Dir, "CLAUDE.md"))
 	if err != nil || string(claudeMD) != "base rules" {
 		t.Errorf("CLAUDE.md = %q, %v; want the base branch's", claudeMD, err)

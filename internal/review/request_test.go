@@ -22,6 +22,7 @@ func TestPrompt(t *testing.T) {
 		Files:       []github.File{{Filename: "V.swift", Status: "added"}},
 		Subagents:   testSubagents,
 		Priority:    []string{"a11y", "hig"},
+		DiffFile:    ".kino/pull-request.diff",
 	}
 	got := r.Prompt()
 
@@ -30,6 +31,7 @@ func TestPrompt(t *testing.T) {
 		"- hig: run it when the change touches this: SwiftUI views\n",
 		"the sub-agent earlier in this list wins: a11y, hig\n",
 		"- V.swift (added)\n",
+		"is in `.kino/pull-request.diff`",
 		"<pull_request_title>\nAdd view\n</pull_request_title>",
 	} {
 		if !strings.Contains(got, want) {
@@ -42,10 +44,10 @@ func TestPrompt(t *testing.T) {
 }
 
 func TestPromptChosenSince(t *testing.T) {
-	r := Request{Subagents: config.Subagents{"hig": testSubagents["hig"]}, Chosen: true, SinceSHA: "aaa"}
+	r := Request{Subagents: config.Subagents{"hig": testSubagents["hig"]}, Chosen: true, SinceSHA: "aaa", SinceFile: ".kino/since-last-review.diff"}
 	r.PullRequest.Head.SHA = "bbb"
 	got := r.Prompt()
-	for _, want := range []string{"- hig: run it, the person asked for it\n", "`git diff aaa...bbb`"} {
+	for _, want := range []string{"- hig: run it, the person asked for it\n", "which is in `.kino/since-last-review.diff`"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("prompt is missing %q:\n%s", want, got)
 		}

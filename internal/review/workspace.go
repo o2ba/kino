@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
 
 type Workspace struct {
@@ -20,10 +21,12 @@ type Workspace struct {
 // Checkout passes the token in a per-command header, never in .git/config, so Claude can't read it.
 // The clone is blobless, so every git command that may fetch a missing blob runs with that header,
 // and the diff's blobs are fetched up front for Claude, whose git commands run without it.
-func Checkout(ctx context.Context, dir, token, repo, baseSHA, headSHA string) (*Workspace, error) {
+// web is GitHub's web URL, such as github.DefaultWeb.
+func Checkout(ctx context.Context, dir, token, web, repo, baseSHA, headSHA string) (*Workspace, error) {
+	web = strings.TrimSuffix(web, "/") + "/"
 	auth := "AUTHORIZATION: basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token))
-	authEnv := []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.https://github.com/.extraheader", "GIT_CONFIG_VALUE_0=" + auth}
-	return checkout(ctx, dir, "https://github.com/"+repo+".git", authEnv, baseSHA, headSHA)
+	authEnv := []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http." + web + ".extraheader", "GIT_CONFIG_VALUE_0=" + auth, "GIT_TERMINAL_PROMPT=0"}
+	return checkout(ctx, dir, web+repo+".git", authEnv, baseSHA, headSHA)
 }
 
 func checkout(ctx context.Context, dir, remote string, authEnv []string, baseSHA, headSHA string) (*Workspace, error) {
@@ -65,6 +68,29 @@ func (w *Workspace) useBaseClaudeConfig(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+const diffDir = ".kino"
+
+// WriteDiff saves `git diff from...to` in the checkout and returns its path relative to the checkout.
+// Claude reads the diff from this file: its own git commands run without the token, so they can't fetch
+// blobs the clone lacks, and dontAsk mode denies piped or chained shell commands.
+func (w *Workspace) WriteDiff(ctx context.Context, from, to, name string) (string, error) {
+	diff, err := git(ctx, w.auth, "-C", w.Dir, "diff", from+"..."+to)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(w.Dir, diffDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("*\n"), 0o644); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), diff, 0o644); err != nil {
+		return "", err
+	}
+	return filepath.Join(diffDir, name), nil
 }
 
 func (w *Workspace) ExportFromBase(ctx context.Context, path, dest string) error {

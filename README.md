@@ -61,7 +61,9 @@ Reviews one pull request, or answers a reply in one of Kino's review threads. Th
 
 The job checks out the pull request's head, replaces its `.claude/`, `CLAUDE.md` and `AGENTS.md` with the base branch's, and copies each sub-agent's skills from the base branch into Claude Code's user skills. It then runs `claude -p` as the orchestrator, with one Claude Code sub-agent per configured sub-agent preloading its skills. Claude can only read files, start sub-agents, load skills and run `git diff`, `git log` and `git show`. The GitHub token is never written to disk, and Kino's own variables, including the App key, are removed from Claude's environment.
 
-Comments on lines outside the diff go into the summary, because GitHub only accepts inline comments on changed lines. Each review ends with a hidden `<!-- kino:head=<sha> -->` marker, which `/kino re-review` reads to find what it already reviewed.
+The job writes the pull request's diff to `.kino/pull-request.diff` in the checkout, and for a reply the changes since the commented commit to `.kino/since-comment.diff`, so Claude reads them with the Read tool instead of the shell.
+
+Comments on lines outside the diff go into the summary, because GitHub only accepts inline comments on changed lines. If GitHub still refuses the inline comments, the job posts the review again with every comment in the summary. Bodies longer than GitHub's limit are cut short with a note. When the job fails, it posts the error on the pull request, or in the thread when it was answering a reply, so a failed review is never silent. Each review ends with a hidden `<!-- kino:head=<sha> -->` marker, which `/kino re-review` reads to find what it already reviewed.
 
 After posting, the job stores the Claude Code transcripts as `<owner>/<repo>/reviews/<review id>.tar.gz` in the sessions bucket. A reply whose thread belongs to a review without a stored session is ignored, which is how Kino leaves other reviewers' threads alone. The job always works in the same directory under the temp folder, because Claude Code files a session under its working directory.
 
@@ -75,6 +77,7 @@ After posting, the job stores the Claude Code transcripts as `<owner>/<repo>/rev
 | `KINO_SESSIONS_BUCKET` | Cloud Storage bucket for review sessions. Required. |
 | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Claude credential, see [Claude authentication](#claude-authentication). |
 | `KINO_MODEL`, `KINO_EFFORT` | Model and effort for the review. Optional. |
+| `KINO_GITHUB_API_URL`, `KINO_GITHUB_URL` | GitHub's API and web URLs, for GitHub Enterprise Server. Default `https://api.github.com` and `https://github.com`. |
 
 ## Deploying to Google Cloud
 
@@ -94,7 +97,7 @@ The Terraform module in `terraform/` deploys the webhook service to Cloud Run an
 
    ```hcl
    module "kino" {
-     source = "github.com/o2ba/kino//terraform?ref=v0.2.3"
+     source = "github.com/o2ba/kino//terraform?ref=v0.2.4"
 
      project           = "my-project"
      webhook_secret_id = "kino-webhook-secret"

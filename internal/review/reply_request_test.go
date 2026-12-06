@@ -14,6 +14,7 @@ func TestReplyPrompt(t *testing.T) {
 		Repository: "o/r",
 		Number:     9,
 		HeadSHA:    "bbb",
+		SinceFile:  ".kino/since-comment.diff",
 		Thread: []github.PostedReviewComment{
 			{ID: 1, Path: "a.go", OriginalLine: 12, OriginalCommitID: "aaa", Body: "**[arch]** Split this.", User: kino},
 			{ID: 2, InReplyToID: 1, Body: "Why?", User: person},
@@ -24,7 +25,7 @@ func TestReplyPrompt(t *testing.T) {
 	got := r.Prompt()
 	for _, want := range []string{
 		"`a.go` line 12 in pull request #9 of o/r",
-		"`git diff aaa...bbb`",
+		"You commented on aaa. The head is now bbb; `.kino/since-comment.diff` holds what changed since.",
 		"<kino_comment>\n**[arch]** Split this.\n</kino_comment>",
 		"<reply author=\"octocat\">\nWhy?\n</reply>",
 		"<kino_comment>\nBecause rule X.\n</kino_comment>",
@@ -40,7 +41,7 @@ func TestReplyPromptSameHead(t *testing.T) {
 	r := ReplyRequest{Repository: "o/r", Number: 9, HeadSHA: "aaa", Thread: []github.PostedReviewComment{
 		{ID: 1, Path: "a.go", Line: 3, OriginalCommitID: "aaa", Body: "x"},
 	}}
-	if got := r.Prompt(); !strings.Contains(got, "The head is still aaa") || strings.Contains(got, "git diff") {
+	if got := r.Prompt(); !strings.Contains(got, "The head is still aaa") || strings.Contains(got, "since-comment") {
 		t.Errorf("prompt:\n%s", got)
 	}
 }

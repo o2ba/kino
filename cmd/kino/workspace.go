@@ -42,8 +42,8 @@ func (w *workspace) projects() string {
 	return filepath.Join(w.home(), ".claude", "projects")
 }
 
-func (w *workspace) prepare(ctx context.Context, token, repo string, pr github.PullRequest, subagents config.Subagents, model, systemPrompt string) error {
-	checkout, err := review.Checkout(ctx, filepath.Join(w.root, "repo"), token, repo, pr.Base.SHA, pr.Head.SHA)
+func (w *workspace) prepare(ctx context.Context, token, web, repo string, pr github.PullRequest, subagents config.Subagents, model, systemPrompt string) error {
+	checkout, err := review.Checkout(ctx, filepath.Join(w.root, "repo"), token, web, repo, pr.Base.SHA, pr.Head.SHA)
 	if err != nil {
 		return err
 	}

@@ -39,6 +39,7 @@ type Usage struct {
 type cliOutput struct {
 	Subtype          string          `json:"subtype"`
 	IsError          bool            `json:"is_error"`
+	TerminalReason   string          `json:"terminal_reason"`
 	SessionID        string          `json:"session_id"`
 	Result           string          `json:"result"`
 	StructuredOutput json.RawMessage `json:"structured_output"`
@@ -104,8 +105,15 @@ func (c Claude) run(ctx context.Context, dir string, inv invocation, result any)
 	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
 		return out, fmt.Errorf("claude: %v: %s", errors.Join(runErr, err), strings.TrimSpace(stderr.String()))
 	}
-	if runErr != nil || out.IsError || len(out.StructuredOutput) == 0 {
-		return out, fmt.Errorf("claude ended with %s: %s", out.Subtype, out.Result)
+	if runErr != nil || out.IsError {
+		reason := out.Subtype
+		if out.TerminalReason != "" {
+			reason = out.TerminalReason
+		}
+		return out, fmt.Errorf("claude failed (%s): %s", reason, out.Result)
+	}
+	if len(out.StructuredOutput) == 0 {
+		return out, fmt.Errorf("claude gave no structured output: %s", out.Result)
 	}
 	if err := json.Unmarshal(out.StructuredOutput, result); err != nil {
 		return out, fmt.Errorf("claude structured output: %w", err)

@@ -24,7 +24,7 @@ func testApp(t *testing.T, api string) (*App, *rsa.PrivateKey) {
 		t.Fatal(err)
 	}
 	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
-	app, err := NewApp(42, pemBytes)
+	app, err := NewApp(42, pemBytes, DefaultAPI)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestInstallationClient(t *testing.T) {
 }
 
 func TestNewAppRejectsGarbage(t *testing.T) {
-	if _, err := NewApp(1, []byte("not a key")); err == nil {
+	if _, err := NewApp(1, []byte("not a key"), DefaultAPI); err == nil {
 		t.Error("want an error")
 	}
 }

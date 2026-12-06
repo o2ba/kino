@@ -4,12 +4,17 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/o2ba/kino/internal/diff"
 	"github.com/o2ba/kino/internal/github"
 )
 
-const changesRequestedOpening = "Хочу перемен!"
+const (
+	changesRequestedOpening = "Хочу перемен!"
+	// GitHub rejects a review or comment body longer than this.
+	maxBodyLength = 65536
+)
 
 // BuildReview moves comments on lines outside the diff to the summary, because GitHub only accepts inline comments on changed lines.
 func BuildReview(r Result, headSHA string, files []github.File) github.Review {
@@ -22,7 +27,7 @@ func BuildReview(r Result, headSHA string, files []github.File) github.Review {
 	var outside []Comment
 	for _, c := range r.Comments {
 		if commentable[c.Path][c.Line] {
-			inline = append(inline, github.ReviewComment{Path: c.Path, Line: c.Line, Side: "RIGHT", Body: tagged(c)})
+			inline = append(inline, github.ReviewComment{Path: c.Path, Line: c.Line, Side: "RIGHT", Body: truncate(tagged(c), maxBodyLength)})
 		} else {
 			outside = append(outside, c)
 		}
@@ -43,8 +48,21 @@ func BuildReview(r Result, headSHA string, files []github.File) github.Review {
 		}
 	}
 
-	body.WriteString("\n\n" + reviewedMarkerFor(headSHA))
-	return github.Review{CommitID: headSHA, Body: body.String(), Event: event, Comments: inline}
+	marker := "\n\n" + reviewedMarkerFor(headSHA)
+	return github.Review{CommitID: headSHA, Body: truncate(body.String(), maxBodyLength-len(marker)) + marker, Event: event, Comments: inline}
+}
+
+const truncatedNote = "\n\n(Cut short: GitHub limits the length of a comment.)"
+
+func truncate(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	cut := limit - len(truncatedNote)
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + truncatedNote
 }
 
 func tagged(c Comment) string {
