@@ -51,6 +51,11 @@ func (j *reviewJob) answerReply(ctx context.Context) error {
 
 	j.log.Info("reply started", "review_id", root.ReviewID, "session_id", sessionID, "comment_id", r.CommentID)
 	request := review.ReplyRequest{Repository: r.Repository, Number: r.PullRequest, HeadSHA: pr.Head.SHA, Thread: thread}
+	if from := root.OriginalCommitID; from != "" && from != pr.Head.SHA {
+		if request.SinceFile, err = ws.repo.WriteDiff(ctx, from, pr.Head.SHA, "since-comment.diff"); err != nil {
+			j.log.Warn("diff since the comment", "error", err)
+		}
+	}
 	run, err := ws.claude(j.model, j.effort).Reply(ctx, ws.repo.Dir, request.Prompt(), sessionID, ws.agentsFile, ws.systemPromptFile)
 	if err != nil {
 		return fmt.Errorf("session %s: %w", run.SessionID, err)

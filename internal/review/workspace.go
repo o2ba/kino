@@ -67,6 +67,29 @@ func (w *Workspace) useBaseClaudeConfig(ctx context.Context) error {
 	return nil
 }
 
+const diffDir = ".kino"
+
+// WriteDiff saves `git diff from...to` in the checkout and returns its path relative to the checkout.
+// Claude reads the diff from this file: its own git commands run without the token, so they can't fetch
+// blobs the clone lacks, and dontAsk mode denies piped or chained shell commands.
+func (w *Workspace) WriteDiff(ctx context.Context, from, to, name string) (string, error) {
+	diff, err := git(ctx, w.auth, "-C", w.Dir, "diff", from+"..."+to)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(w.Dir, diffDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("*\n"), 0o644); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), diff, 0o644); err != nil {
+		return "", err
+	}
+	return filepath.Join(diffDir, name), nil
+}
+
 func (w *Workspace) ExportFromBase(ctx context.Context, path, dest string) error {
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err

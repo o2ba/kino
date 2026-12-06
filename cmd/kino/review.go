@@ -141,6 +141,17 @@ func (j *reviewJob) review(ctx context.Context) error {
 		return err
 	}
 
+	diffFile, err := ws.repo.WriteDiff(ctx, pr.Base.SHA, pr.Head.SHA, "pull-request.diff")
+	if err != nil {
+		return err
+	}
+	var sinceFile string
+	if since != "" {
+		if sinceFile, err = ws.repo.WriteDiff(ctx, since, pr.Head.SHA, "since-last-review.diff"); err != nil {
+			return err
+		}
+	}
+
 	j.log.Info("review started", "head_sha", pr.Head.SHA, "subagents", len(subagents), "since", since)
 	request := review.Request{
 		Repository:  r.Repository,
@@ -151,6 +162,8 @@ func (j *reviewJob) review(ctx context.Context) error {
 		Priority:    j.priority,
 		Chosen:      chosen,
 		SinceSHA:    since,
+		DiffFile:    diffFile,
+		SinceFile:   sinceFile,
 	}
 	run, err := ws.claude(j.model, j.effort).Review(ctx, ws.repo.Dir, request.Prompt(), ws.agentsFile, ws.systemPromptFile)
 	if err != nil {

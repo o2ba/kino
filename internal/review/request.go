@@ -18,14 +18,17 @@ type Request struct {
 	Priority    []string
 	Chosen      bool
 	SinceSHA    string
+	DiffFile    string
+	SinceFile   string
 }
 
 func (r Request) Prompt() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Review pull request #%d in %s.\n\n", r.Number, r.Repository)
-	fmt.Fprintf(&b, "Base commit: %s (%s)\nHead commit: %s\n\n", r.PullRequest.Base.SHA, r.PullRequest.Base.Ref, r.PullRequest.Head.SHA)
+	fmt.Fprintf(&b, "Base commit: %s (%s)\nHead commit: %s\n", r.PullRequest.Base.SHA, r.PullRequest.Base.Ref, r.PullRequest.Head.SHA)
+	fmt.Fprintf(&b, "The pull request's diff (`git diff %s...%s`) is in `%s`.\n\n", r.PullRequest.Base.SHA, r.PullRequest.Head.SHA, r.DiffFile)
 	if r.SinceSHA != "" {
-		fmt.Fprintf(&b, "You already reviewed this pull request at %s. Review only what changed since: `git diff %s...%s`. Report nothing about code that was already there.\n\n", r.SinceSHA, r.SinceSHA, r.PullRequest.Head.SHA)
+		fmt.Fprintf(&b, "You already reviewed this pull request at %s. Review only what changed since, which is in `%s`. Report nothing about code that was already there.\n\n", r.SinceSHA, r.SinceFile)
 	}
 
 	b.WriteString("Sub-agents:\n")
