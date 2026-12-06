@@ -46,6 +46,11 @@ resource "google_cloud_run_v2_job" "review" {
         }
 
         env {
+          name  = "KINO_PRIORITY"
+          value = jsonencode(var.priority)
+        }
+
+        env {
           name  = "KINO_GITHUB_APP_ID"
           value = tostring(var.github_app_id)
         }

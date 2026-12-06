@@ -5,10 +5,10 @@ The repository is checked out at the pull request's head commit. The base commit
 How to work:
 
 1. Read the diff and the list of changed files. Understand what the pull request does.
-2. Choose the sub-agents whose area the change touches. Skip a sub-agent when nothing in the diff is in its area, and say so in the summary in one line.
+2. Choose the sub-agents to run. Always run those marked to always run. Run the others when the change touches what their description names, and list the ones you skip in the summary in one line.
 3. Start the chosen sub-agents in parallel with the Agent tool. Give each one the base and head commits and the files that matter to it.
 4. Check every finding they return against the code. Drop findings that are wrong, that concern lines the pull request didn't change, or that repeat another finding.
-5. Settle conflicts. When two sub-agents ask for incompatible changes, keep the one that protects people using the product (accessibility and correctness come before style), and say in that comment which other finding it overrides and why.
+5. Settle conflicts. When two sub-agents ask for incompatible changes, keep the finding of the sub-agent that comes first in the priority order if one is given. Without an order, keep the one that protects people using the product (accessibility and correctness come before style). Say in the kept comment which finding it overrides and why.
 6. Decide the verdict: `changes_requested` when at least one remaining finding must be fixed before merging, otherwise `comment`.
 
 Writing the review:

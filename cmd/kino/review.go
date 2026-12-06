@@ -29,6 +29,10 @@ func reviewPullRequest() error {
 	if err != nil {
 		return fmt.Errorf("KINO_SUBAGENTS: %w", err)
 	}
+	priority, err := config.ParsePriority(os.Getenv("KINO_PRIORITY"), subagents)
+	if err != nil {
+		return fmt.Errorf("KINO_PRIORITY: %w", err)
+	}
 	var r webhook.ReviewRequest
 	if err := json.Unmarshal([]byte(raw), &r); err != nil {
 		return fmt.Errorf("%s: %w", queue.ReviewRequestEnv, err)
@@ -74,7 +78,7 @@ func reviewPullRequest() error {
 		return err
 	}
 	model := os.Getenv("KINO_MODEL")
-	agents, err := review.AgentsJSON(skills, model)
+	agents, err := review.AgentsJSON(subagents, skills, model)
 	if err != nil {
 		return err
 	}
@@ -89,7 +93,7 @@ func reviewPullRequest() error {
 
 	log.Info("review started", "head_sha", pr.Head.SHA, "subagents", len(subagents))
 	claude := review.Claude{Model: model, Effort: os.Getenv("KINO_EFFORT"), Home: home, Env: review.ClaudeEnv()}
-	prompt := review.RequestPrompt(r.Repository, r.PullRequest, pr, files, review.SubagentNames(subagents))
+	prompt := review.RequestPrompt(r.Repository, r.PullRequest, pr, files, subagents, priority)
 	run, err := claude.Review(ctx, w.Dir, prompt, agentsFile, orchestratorFile)
 	if err != nil {
 		return fmt.Errorf("session %s: %w", run.SessionID, err)

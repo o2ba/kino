@@ -54,6 +54,7 @@ Comments on lines outside the diff go into the summary, because GitHub only acce
 | --- | --- |
 | `KINO_REVIEW_REQUEST` | The review request JSON. Required. |
 | `KINO_SUBAGENTS` | Same as for `serve`. Required. |
+| `KINO_PRIORITY` | JSON list of sub-agent names in the order they win conflicts. Optional. |
 | `KINO_GITHUB_APP_ID` | The Kino GitHub App's ID. Required. |
 | `KINO_GITHUB_APP_KEY` | The App's private key, PEM. Required. |
 | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Claude credential, see [Claude authentication](#claude-authentication). |
@@ -88,7 +89,8 @@ The Terraform module in `terraform/` deploys the webhook service to Cloud Run an
 
      subagents = {
        a11y = {
-         skills = [
+         description = "SwiftUI views and anything a person sees or hears"
+         skills      = [
            ".claude/skills/accessibility-voiceover-specialist",
            ".claude/skills/accessibility-dynamic-type-specialist",
          ]
@@ -97,6 +99,7 @@ The Terraform module in `terraform/` deploys the webhook service to Cloud Run an
          skills = [".claude/skills/architecture-audit"]
        }
      }
+     priority = ["a11y", "architecture"]
    }
    ```
 
@@ -112,7 +115,8 @@ The Terraform module in `terraform/` deploys the webhook service to Cloud Run an
 | `claude_auth` | `api_key` | `api_key` or `oauth_token`. |
 | `model` | Claude Code's default | Model for the review. |
 | `effort` | Claude Code's default | Effort level for the review. |
-| `subagents` | | Map of sub-agent name to `{ skills }`. Skills are skill directories in your repository, read from the pull request's base branch. |
+| `subagents` | | Map of sub-agent name to `{ description, skills }`. The orchestrator runs a sub-agent when the change touches what its description names, and on every review when it has no description. Skills are skill directories in your repository, read from the pull request's base branch. |
+| `priority` | `[]` | Sub-agent names in the order they win conflicting findings. Empty lets the orchestrator decide, putting accessibility and correctness before style. |
 | `review_team` | `kino` | Slug of the team that stands for Kino. A GitHub App can't be requested as a reviewer, so a team does it. |
 | `region` | `us-east4` | Region for Cloud Run and the image mirror. |
 | `name` | `kino` | Prefix for every resource name. |

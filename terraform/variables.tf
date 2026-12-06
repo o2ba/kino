@@ -35,9 +35,10 @@ variable "review_team" {
 
 variable "subagents" {
   type = map(object({
-    skills = list(string)
+    description = optional(string)
+    skills      = list(string)
   }))
-  description = "Sub-agents Kino's orchestrator can run, keyed by name. Each loads every skill directory listed, read from the pull request's base branch."
+  description = "Sub-agents Kino's orchestrator can run, keyed by name. The orchestrator runs one when the change touches what its description names, or on every review when it has none. Each loads every skill directory listed, read from the pull request's base branch."
 
   validation {
     condition     = length(var.subagents) > 0 && alltrue([for s in values(var.subagents) : length(s.skills) > 0])
@@ -47,6 +48,17 @@ variable "subagents" {
   validation {
     condition     = alltrue([for name in keys(var.subagents) : can(regex("^[a-z0-9][a-z0-9-]*$", name))])
     error_message = "Sub-agent names use lowercase letters, digits and hyphens."
+  }
+}
+
+variable "priority" {
+  type        = list(string)
+  description = "Sub-agent names in the order they win conflicting findings. Empty lets the orchestrator decide."
+  default     = []
+
+  validation {
+    condition     = alltrue([for name in var.priority : contains(keys(var.subagents), name)]) && length(distinct(var.priority)) == length(var.priority)
+    error_message = "priority lists each sub-agent at most once, by its name in subagents."
   }
 }
 
