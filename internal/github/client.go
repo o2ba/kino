@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+
+	"github.com/o2ba/kino/internal/secrets"
 )
 
 const (
@@ -27,11 +29,11 @@ func (e *APIError) Error() string {
 }
 
 type Client struct {
-	http    *http.Client
-	api     string
-	auth    string
-	Token   string
-	secrets []string
+	http  *http.Client
+	api   string
+	auth  string
+	Token string
+	guard *secrets.Guard
 }
 
 type PullRequest struct {

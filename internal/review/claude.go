@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/o2ba/kino/internal/secrets"
 )
 
 type Claude struct {
@@ -17,6 +19,7 @@ type Claude struct {
 	Effort string
 	Home   string
 	Env    []string
+	Guard  *secrets.Guard
 }
 
 type Run struct {
@@ -107,17 +110,17 @@ func (c Claude) run(ctx context.Context, dir string, inv invocation, result any)
 
 	var out cliOutput
 	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
-		return out, fmt.Errorf("claude: %v: %s", errors.Join(runErr, err), strings.TrimSpace(stderr.String()))
+		return out, fmt.Errorf("claude: %v: %s", errors.Join(runErr, err), c.Guard.Safe(strings.TrimSpace(stderr.String())))
 	}
 	if runErr != nil || out.IsError {
 		reason := out.Subtype
 		if out.TerminalReason != "" {
 			reason = out.TerminalReason
 		}
-		return out, fmt.Errorf("claude failed (%s): %s", reason, out.Result)
+		return out, fmt.Errorf("claude failed (%s): %s", reason, c.Guard.Safe(out.Result))
 	}
 	if len(out.StructuredOutput) == 0 {
-		return out, fmt.Errorf("claude gave no structured output: %s", out.Result)
+		return out, fmt.Errorf("claude gave no structured output: %s", c.Guard.Safe(out.Result))
 	}
 	if err := json.Unmarshal(out.StructuredOutput, result); err != nil {
 		return out, fmt.Errorf("claude structured output: %w", err)
@@ -135,4 +138,27 @@ func ClaudeEnv() []string {
 		env = append(env, kv)
 	}
 	return env
+}
+
+// MinClaudeVersion is the first Claude Code release that has every permission setting the job relies on.
+var MinClaudeVersion = [3]int{2, 1, 314}
+
+func CheckClaudeVersion(ctx context.Context) error {
+	out, err := exec.CommandContext(ctx, "claude", "--version").Output()
+	if err != nil {
+		return fmt.Errorf("claude --version: %w", err)
+	}
+	var v [3]int
+	if _, err := fmt.Sscanf(string(out), "%d.%d.%d", &v[0], &v[1], &v[2]); err != nil {
+		return fmt.Errorf("claude --version printed %q", strings.TrimSpace(string(out)))
+	}
+	for i := range v {
+		if v[i] != MinClaudeVersion[i] {
+			if v[i] < MinClaudeVersion[i] {
+				return fmt.Errorf("Claude Code %d.%d.%d is older than %d.%d.%d, which Kino needs to keep Claude in the checkout", v[0], v[1], v[2], MinClaudeVersion[0], MinClaudeVersion[1], MinClaudeVersion[2])
+			}
+			return nil
+		}
+	}
+	return nil
 }

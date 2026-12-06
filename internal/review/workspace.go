@@ -78,20 +78,41 @@ func (w *Workspace) useBaseClaudeConfig(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	tree, err := git(ctx, w.auth, "-C", w.Dir, "ls-tree", "-r", "-z", "--name-only", w.BaseSHA)
+	entries, err := w.baseEntries(ctx)
 	if err != nil {
 		return err
 	}
 	var config []string
-	for _, p := range strings.Split(strings.TrimSuffix(string(tree), "\x00"), "\x00") {
-		if name := path.Base(p); isClaudeConfig(name) && name != ".claude" && !strings.Contains("/"+p, "/.claude/") {
-			config = append(config, p)
+	for _, e := range entries {
+		if name := path.Base(e.path); !e.symlink && isClaudeConfig(name) && name != ".claude" && !strings.Contains("/"+e.path, "/.claude/") {
+			config = append(config, e.path)
 		}
 	}
 	if len(config) == 0 {
 		return nil
 	}
 	return w.exportFromBase(ctx, config, w.Dir)
+}
+
+type treeEntry struct {
+	path    string
+	symlink bool
+}
+
+func (w *Workspace) baseEntries(ctx context.Context, paths ...string) ([]treeEntry, error) {
+	tree, err := git(ctx, w.auth, append([]string{"-C", w.Dir, "ls-tree", "-r", "-z", w.BaseSHA, "--"}, paths...)...)
+	if err != nil {
+		return nil, err
+	}
+	var entries []treeEntry
+	for _, line := range strings.Split(strings.TrimSuffix(string(tree), "\x00"), "\x00") {
+		meta, p, ok := strings.Cut(line, "\t")
+		if !ok {
+			continue
+		}
+		entries = append(entries, treeEntry{path: p, symlink: strings.HasPrefix(meta, "120000 ")})
+	}
+	return entries, nil
 }
 
 func isClaudeConfig(name string) bool {
@@ -129,7 +150,18 @@ func (w *Workspace) ExportFromBase(ctx context.Context, path, dest string) error
 	return w.exportFromBase(ctx, []string{path}, dest)
 }
 
+// exportFromBase refuses symbolic links, because tar recreates them and one could lead Claude out of the
+// folders it may read.
 func (w *Workspace) exportFromBase(ctx context.Context, paths []string, dest string) error {
+	entries, err := w.baseEntries(ctx, paths...)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.symlink {
+			return fmt.Errorf("%s on the base branch is a symbolic link", e.path)
+		}
+	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
 	}

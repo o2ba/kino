@@ -83,6 +83,18 @@ func TestInstallSkillsMissing(t *testing.T) {
 	}
 }
 
+func TestInstallSkillsRefusesSymlinks(t *testing.T) {
+	w := gitRepo(t, map[string]string{"skills/a/SKILL.md": "---\nname: a\n---"})
+	if err := os.Symlink("/proc/self/environ", filepath.Join(w.Dir, "skills/a/environ")); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, w)
+	_, err := InstallSkills(context.Background(), w, config.Subagents{"a": {Skills: []string{"skills/a"}}}, t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "symbolic link") {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestInstallSkillsNameClash(t *testing.T) {
 	w := gitRepo(t, map[string]string{
 		"a/rules/SKILL.md": "---\nname: rules\n---",
@@ -127,4 +139,18 @@ func TestUseBaseClaudeConfig(t *testing.T) {
 			t.Errorf("%s still exists", gone)
 		}
 	}
+}
+
+func commitAll(t *testing.T, w *Workspace) {
+	t.Helper()
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "--quiet", "-m", "more"}} {
+		if out, err := exec.Command("git", append([]string{"-C", w.Dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	out, err := exec.Command("git", "-C", w.Dir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.BaseSHA = strings.TrimSpace(string(out))
 }
