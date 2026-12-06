@@ -23,12 +23,10 @@ type Handler struct {
 	dispatch Dispatch
 }
 
-// NewHandler returns a Handler that checks deliveries against secret and passes review requests to dispatch.
 func NewHandler(secret []byte, dispatch Dispatch) *Handler {
 	return &Handler{secret: secret, dispatch: dispatch}
 }
 
-// Receive verifies one delivery and dispatches it when it asks a team for a review.
 func (h *Handler) Receive(c *gin.Context) {
 	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, maxPayloadBytes))
 	if err != nil {

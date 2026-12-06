@@ -9,7 +9,6 @@ type Error struct {
 	Message string `json:"message"`
 }
 
-// Abort ends the request with status and an Error body.
 func Abort(c *gin.Context, status int, code, message string) {
 	c.AbortWithStatusJSON(status, Error{Code: code, Message: message})
 }

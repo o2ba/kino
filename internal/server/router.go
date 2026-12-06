@@ -9,7 +9,6 @@ import (
 	"github.com/o2ba/kino/internal/webhook"
 )
 
-// RegisterRoutes mounts every endpoint.
 func RegisterRoutes(r *gin.Engine, h *webhook.Handler) {
 	r.GET("/healthz", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	r.POST("/webhook", h.Receive)

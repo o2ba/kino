@@ -10,7 +10,6 @@ import (
 
 const signaturePrefix = "sha256="
 
-// ValidSignature reports whether header is the X-Hub-Signature-256 value GitHub sends for body signed with secret.
 func ValidSignature(secret []byte, body []byte, header string) bool {
 	hexSum, ok := strings.CutPrefix(header, signaturePrefix)
 	if !ok {
