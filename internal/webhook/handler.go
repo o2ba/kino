@@ -14,10 +14,8 @@ import (
 
 const maxPayloadBytes = 25 << 20
 
-// Dispatch hands a verified review request on to be reviewed.
 type Dispatch func(context.Context, ReviewRequest) error
 
-// Handler receives GitHub webhook deliveries.
 type Handler struct {
 	secret   []byte
 	dispatch Dispatch

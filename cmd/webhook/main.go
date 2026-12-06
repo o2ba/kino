@@ -1,4 +1,3 @@
-// Command webhook receives GitHub webhook deliveries for Kino.
 package main
 
 import (

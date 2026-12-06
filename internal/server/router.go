@@ -1,4 +1,3 @@
-// Package server mounts the webhook service's routes.
 package server
 
 import (

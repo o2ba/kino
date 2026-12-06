@@ -6,10 +6,8 @@ import (
 	"fmt"
 )
 
-// ErrIgnored marks a pull_request event that asks no Kino reviewer for a review.
 var ErrIgnored = errors.New("event asks no team for a review")
 
-// ReviewRequest is a request for one reviewer team to review a pull request.
 type ReviewRequest struct {
 	DeliveryID     string `json:"delivery_id"`
 	InstallationID int64  `json:"installation_id"`
@@ -20,7 +18,6 @@ type ReviewRequest struct {
 	RequestedBy    string `json:"requested_by"`
 }
 
-// pullRequestEvent is the part of GitHub's pull_request webhook payload Kino reads.
 type pullRequestEvent struct {
 	Action      string `json:"action"`
 	Number      int    `json:"number"`
@@ -43,8 +40,7 @@ type pullRequestEvent struct {
 	} `json:"sender"`
 }
 
-// ParseReviewRequest reads a pull_request payload and returns the team review it asks for.
-// It returns ErrIgnored for any other action and for review requests sent to a person.
+// ParseReviewRequest returns ErrIgnored for any action but review_requested and for requests sent to a person.
 func ParseReviewRequest(deliveryID string, payload []byte) (ReviewRequest, error) {
 	var e pullRequestEvent
 	if err := json.Unmarshal(payload, &e); err != nil {

@@ -1,4 +1,3 @@
-// Package webhook verifies GitHub webhook deliveries and reads the review requests in them.
 package webhook
 
 import (
