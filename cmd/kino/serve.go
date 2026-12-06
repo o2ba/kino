@@ -19,16 +19,19 @@ func serve() error {
 	if secret == "" {
 		return errors.New("KINO_WEBHOOK_SECRET is not set")
 	}
-	reviewers, err := config.ParseReviewers(os.Getenv("KINO_REVIEWERS"))
-	if err != nil {
-		return fmt.Errorf("KINO_REVIEWERS: %w", err)
+	reviewTeam := os.Getenv("KINO_REVIEW_TEAM")
+	if reviewTeam == "" {
+		return errors.New("KINO_REVIEW_TEAM is not set")
+	}
+	if _, err := config.ParseSubagents(os.Getenv("KINO_SUBAGENTS")); err != nil {
+		return fmt.Errorf("KINO_SUBAGENTS: %w", err)
 	}
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 
-	handler := webhook.NewHandler([]byte(secret), reviewers, logReviewRequest)
+	handler := webhook.NewHandler([]byte(secret), reviewTeam, logReviewRequest)
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery())
@@ -42,7 +45,7 @@ func logReviewRequest(ctx context.Context, r webhook.ReviewRequest) error {
 		"repository", r.Repository,
 		"pull_request", r.PullRequest,
 		"head_sha", r.HeadSHA,
-		"reviewer", r.Reviewer,
+		"team", r.Team,
 		"requested_by", r.RequestedBy,
 	)
 	return nil

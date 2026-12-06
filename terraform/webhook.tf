@@ -35,8 +35,13 @@ resource "google_cloud_run_v2_service" "webhook" {
       args  = ["serve"]
 
       env {
-        name  = "KINO_REVIEWERS"
-        value = jsonencode(var.reviewers)
+        name  = "KINO_REVIEW_TEAM"
+        value = var.review_team
+      }
+
+      env {
+        name  = "KINO_SUBAGENTS"
+        value = jsonencode(var.subagents)
       }
 
       env {

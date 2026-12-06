@@ -27,16 +27,26 @@ variable "image" {
   default     = null
 }
 
-variable "reviewers" {
+variable "review_team" {
+  type        = string
+  description = "Slug of the GitHub team that stands for Kino. Requesting it as a reviewer starts a review."
+  default     = "kino"
+}
+
+variable "subagents" {
   type = map(object({
-    app_id = number
     skills = list(string)
   }))
-  description = "Reviewers keyed by GitHub team slug. Each runs as its GitHub App and loads every skill directory listed, read from the pull request's base branch."
+  description = "Sub-agents Kino's orchestrator can run, keyed by name. Each loads every skill directory listed, read from the pull request's base branch."
 
   validation {
-    condition     = length(var.reviewers) > 0 && alltrue([for r in values(var.reviewers) : length(r.skills) > 0])
-    error_message = "Give at least one reviewer, each with at least one skill."
+    condition     = length(var.subagents) > 0 && alltrue([for s in values(var.subagents) : length(s.skills) > 0])
+    error_message = "Give at least one sub-agent, each with at least one skill."
+  }
+
+  validation {
+    condition     = alltrue([for name in keys(var.subagents) : can(regex("^[a-z0-9][a-z0-9-]*$", name))])
+    error_message = "Sub-agent names use lowercase letters, digits and hyphens."
   }
 }
 
