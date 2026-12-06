@@ -12,5 +12,7 @@ output "service_account_emails" {
   description = "Service accounts Kino runs as."
   value = {
     webhook = google_service_account.webhook.email
+    invoker = google_service_account.invoker.email
+    review  = google_service_account.review.email
   }
 }

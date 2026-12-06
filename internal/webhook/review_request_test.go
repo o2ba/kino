@@ -26,7 +26,7 @@ func TestParseReviewRequestTeam(t *testing.T) {
 		Repository:     "octo-org/octo-repo",
 		PullRequest:    42,
 		HeadSHA:        "6dcb09b5b57875f334f61aebed695e2e4193db5e",
-		Reviewer:       "accessibility",
+		Team:           "kino",
 		RequestedBy:    "octocat",
 	}
 	if got != want {

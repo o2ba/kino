@@ -14,7 +14,7 @@ type ReviewRequest struct {
 	Repository     string `json:"repository"`
 	PullRequest    int    `json:"pull_request"`
 	HeadSHA        string `json:"head_sha"`
-	Reviewer       string `json:"reviewer"`
+	Team           string `json:"team"`
 	RequestedBy    string `json:"requested_by"`
 }
 
@@ -58,7 +58,7 @@ func ParseReviewRequest(deliveryID string, payload []byte) (ReviewRequest, error
 		Repository:     e.Repository.FullName,
 		PullRequest:    e.Number,
 		HeadSHA:        e.PullRequest.Head.SHA,
-		Reviewer:       e.RequestedTeam.Slug,
+		Team:           e.RequestedTeam.Slug,
 		RequestedBy:    e.Sender.Login,
 	}, nil
 }

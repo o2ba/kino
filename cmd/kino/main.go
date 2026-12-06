@@ -10,6 +10,7 @@ const usage = `Usage: kino <command>
 
 Commands:
   serve    Receive GitHub webhook deliveries
+  review   Review one pull request
 `
 
 func main() {
@@ -24,6 +25,8 @@ func main() {
 	switch os.Args[1] {
 	case "serve":
 		err = serve()
+	case "review":
+		err = review()
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return

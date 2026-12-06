@@ -10,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/o2ba/kino/internal/apierr"
-	"github.com/o2ba/kino/internal/config"
 )
 
 const maxPayloadBytes = 25 << 20
@@ -18,13 +17,13 @@ const maxPayloadBytes = 25 << 20
 type Dispatch func(context.Context, ReviewRequest) error
 
 type Handler struct {
-	secret    []byte
-	reviewers config.Reviewers
-	dispatch  Dispatch
+	secret     []byte
+	reviewTeam string
+	dispatch   Dispatch
 }
 
-func NewHandler(secret []byte, reviewers config.Reviewers, dispatch Dispatch) *Handler {
-	return &Handler{secret: secret, reviewers: reviewers, dispatch: dispatch}
+func NewHandler(secret []byte, reviewTeam string, dispatch Dispatch) *Handler {
+	return &Handler{secret: secret, reviewTeam: reviewTeam, dispatch: dispatch}
 }
 
 func (h *Handler) Receive(c *gin.Context) {
@@ -56,7 +55,7 @@ func (h *Handler) Receive(c *gin.Context) {
 		return
 	}
 
-	if _, ok := h.reviewers[request.Reviewer]; !ok {
+	if request.Team != h.reviewTeam {
 		c.Status(http.StatusNoContent)
 		return
 	}
