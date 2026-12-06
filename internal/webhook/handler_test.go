@@ -9,15 +9,20 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/o2ba/kino/internal/config"
 )
 
-var testSecret = []byte("test-secret")
+var (
+	testSecret    = []byte("test-secret")
+	testReviewers = config.Reviewers{"accessibility": {AppID: 1, Skills: []string{".claude/skills/voiceover"}}}
+)
 
 func serve(t *testing.T, dispatch Dispatch, event string, body []byte, signature string) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.POST("/webhook", NewHandler(testSecret, dispatch).Receive)
+	r.POST("/webhook", NewHandler(testSecret, testReviewers, dispatch).Receive)
 
 	req := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewReader(body))
 	req.Header.Set("X-GitHub-Event", event)
@@ -50,6 +55,7 @@ func TestReceiveResponses(t *testing.T) {
 	team := readFixture(t, "review_requested_team.json")
 	user := readFixture(t, "review_requested_user.json")
 	ping := []byte(`{"zen":"Keep it logically awesome."}`)
+	otherTeam := bytes.Replace(team, []byte(`"accessibility"`), []byte(`"design"`), 1)
 	garbled := []byte(`{"action":"review_requested"`)
 
 	tests := []struct {
@@ -64,6 +70,7 @@ func TestReceiveResponses(t *testing.T) {
 		{"no signature", "pull_request", team, "", nil, http.StatusUnauthorized},
 		{"other event", "ping", ping, sign(testSecret, ping), nil, http.StatusNoContent},
 		{"person requested", "pull_request", user, sign(testSecret, user), nil, http.StatusNoContent},
+		{"team is not a reviewer", "pull_request", otherTeam, sign(testSecret, otherTeam), nil, http.StatusNoContent},
 		{"unreadable payload", "pull_request", garbled, sign(testSecret, garbled), nil, http.StatusBadRequest},
 		{"dispatch fails", "pull_request", team, sign(testSecret, team), errors.New("queue down"), http.StatusInternalServerError},
 	}

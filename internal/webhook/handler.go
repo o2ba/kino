@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/o2ba/kino/internal/apierr"
+	"github.com/o2ba/kino/internal/config"
 )
 
 const maxPayloadBytes = 25 << 20
@@ -17,12 +18,13 @@ const maxPayloadBytes = 25 << 20
 type Dispatch func(context.Context, ReviewRequest) error
 
 type Handler struct {
-	secret   []byte
-	dispatch Dispatch
+	secret    []byte
+	reviewers config.Reviewers
+	dispatch  Dispatch
 }
 
-func NewHandler(secret []byte, dispatch Dispatch) *Handler {
-	return &Handler{secret: secret, dispatch: dispatch}
+func NewHandler(secret []byte, reviewers config.Reviewers, dispatch Dispatch) *Handler {
+	return &Handler{secret: secret, reviewers: reviewers, dispatch: dispatch}
 }
 
 func (h *Handler) Receive(c *gin.Context) {
@@ -51,6 +53,11 @@ func (h *Handler) Receive(c *gin.Context) {
 	if err != nil {
 		slog.WarnContext(c, "unreadable pull_request delivery", "delivery_id", delivery, "error", err)
 		apierr.Abort(c, http.StatusBadRequest, "invalid_payload", "The pull_request payload could not be read.")
+		return
+	}
+
+	if _, ok := h.reviewers[request.Reviewer]; !ok {
+		c.Status(http.StatusNoContent)
 		return
 	}
 
