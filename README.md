@@ -13,25 +13,13 @@ A review that asks for changes opens with **Хочу перемен!**
 3. A Cloud Tasks queue starts a Cloud Run job that checks out the pull request and runs the unmodified `claude` CLI as the orchestrator. Each sub-agent is built from the skills configured for it, read from the pull request's base branch so a pull request can't change its own reviewers.
 4. The job posts the review through the Kino GitHub App and keeps the Claude Code session in Cloud Storage, so a reply to a comment resumes it.
 
-Only steps 1 and 2 exist so far.
+Steps 1 to 3 exist so far, but the job only logs the request instead of reviewing it.
 
 ## Running it
 
 Kino is one image, `ghcr.io/o2ba/kino:<version>`, published for every `v*` tag. It holds the `kino` binary, the `claude` CLI from Anthropic's signed apt repository, and git.
 
-```sh
-docker run -p 8080:8080 \
-  -e KINO_WEBHOOK_SECRET=... \
-  -e KINO_REVIEW_TEAM=kino \
-  -e KINO_SUBAGENTS='{"a11y":{"skills":[".claude/skills/voiceover"]}}' \
-  ghcr.io/o2ba/kino:v0.1.0 serve
-```
-
-Without Docker:
-
-```sh
-KINO_WEBHOOK_SECRET=... KINO_REVIEW_TEAM=kino KINO_SUBAGENTS='{...}' go run ./cmd/kino serve
-```
+It needs a Cloud Tasks queue and a Cloud Run job to start reviews, so deploy it with the Terraform module below.
 
 ### `kino serve`
 
@@ -42,6 +30,9 @@ Receives GitHub webhook deliveries.
 | `KINO_WEBHOOK_SECRET` | The webhook secret set on the GitHub App. Required. |
 | `KINO_REVIEW_TEAM` | Slug of the team that stands for Kino. Required. |
 | `KINO_SUBAGENTS` | JSON object of sub-agents keyed by name: `{"<name>": {"skills": ["<dir>", ...]}}`. Required. |
+| `KINO_QUEUE` | Cloud Tasks queue, `projects/<p>/locations/<r>/queues/<q>`. Required. |
+| `KINO_REVIEW_JOB` | Cloud Run job that reviews, `projects/<p>/locations/<r>/jobs/<j>`. Required. |
+| `KINO_INVOKER_SERVICE_ACCOUNT` | Service account each task starts the job as. Required. |
 | `PORT` | Port to listen on. Defaults to `8080`. |
 
 | Route | Response |
@@ -50,6 +41,10 @@ Receives GitHub webhook deliveries.
 | `POST /webhook` | `202` when the Kino team was requested, `204` for anything else, `401` for a bad signature |
 
 Errors are JSON: `{"code": "invalid_signature", "message": "..."}`.
+
+### `kino review`
+
+Reviews one pull request. The queue starts it as a Cloud Run job execution with `KINO_REVIEW_REQUEST` set to the review request JSON, plus `KINO_SUBAGENTS` from the job.
 
 ## Deploying to Google Cloud
 
@@ -96,6 +91,7 @@ The Terraform module in `terraform/` deploys the webhook service to Cloud Run an
 | `name` | `kino` | Prefix for every resource name. |
 | `labels` | `{}` | Labels added to every resource. |
 | `image` | this version of `ghcr.io/o2ba/kino` | Full image reference, to pin or use a fork. |
+| `job` | `{ cpu = "2", memory = "4Gi", timeout = "1800s" }` | Resources and time limit for each review. |
 | `max_instances` | `2` | Most webhook instances Cloud Run may start. |
 
 Outputs: `webhook_url`, `image`, `service_account_emails`.

@@ -45,6 +45,21 @@ resource "google_cloud_run_v2_service" "webhook" {
       }
 
       env {
+        name  = "KINO_QUEUE"
+        value = google_cloud_tasks_queue.reviews.id
+      }
+
+      env {
+        name  = "KINO_REVIEW_JOB"
+        value = google_cloud_run_v2_job.review.id
+      }
+
+      env {
+        name  = "KINO_INVOKER_SERVICE_ACCOUNT"
+        value = google_service_account.invoker.email
+      }
+
+      env {
         name = "KINO_WEBHOOK_SECRET"
         value_source {
           secret_key_ref {
@@ -70,5 +85,9 @@ resource "google_cloud_run_v2_service" "webhook" {
     }
   }
 
-  depends_on = [google_secret_manager_secret_iam_member.webhook_secret]
+  depends_on = [
+    google_secret_manager_secret_iam_member.webhook_secret,
+    google_cloud_tasks_queue_iam_member.webhook_enqueuer,
+    google_service_account_iam_member.webhook_acts_as_invoker,
+  ]
 }

@@ -55,6 +55,16 @@ variable "webhook_secret_id" {
   description = "Secret Manager secret ID, in this project, that holds the GitHub App webhook secret. It needs a version before the first apply."
 }
 
+variable "job" {
+  type = object({
+    cpu     = optional(string, "2")
+    memory  = optional(string, "4Gi")
+    timeout = optional(string, "1800s")
+  })
+  description = "Resources and time limit for each review."
+  default     = {}
+}
+
 variable "max_instances" {
   type        = number
   description = "Most webhook service instances Cloud Run may start."
