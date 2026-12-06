@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -24,12 +25,13 @@ type App struct {
 	api  string
 }
 
-func NewApp(id int64, privateKeyPEM []byte) (*App, error) {
+// NewApp talks to api, the REST API's base URL: DefaultAPI, or a GitHub Enterprise Server's.
+func NewApp(id int64, privateKeyPEM []byte, api string) (*App, error) {
 	key, err := parsePrivateKey(privateKeyPEM)
 	if err != nil {
 		return nil, err
 	}
-	return &App{id: id, key: key, http: http.DefaultClient, api: defaultAPI}, nil
+	return &App{id: id, key: key, http: http.DefaultClient, api: strings.TrimSuffix(api, "/")}, nil
 }
 
 func parsePrivateKey(pemBytes []byte) (*rsa.PrivateKey, error) {

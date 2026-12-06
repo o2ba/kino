@@ -30,6 +30,7 @@ func (j *reviewJob) answerReply(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	j.inThread = true
 	if err := j.gh.ReactToReviewComment(ctx, r.Repository, r.CommentID, "eyes"); err != nil {
 		j.log.Warn("react to reply", "error", err)
 	}
@@ -45,7 +46,7 @@ func (j *reviewJob) answerReply(ctx context.Context) error {
 	if len(thread) == 0 || thread[0].ID != r.ReplyTo {
 		return fmt.Errorf("thread of comment %d not found", r.ReplyTo)
 	}
-	if err := ws.prepare(ctx, j.gh.Token, r.Repository, pr, j.subagents, j.model, review.ReplyPrompt); err != nil {
+	if err := ws.prepare(ctx, j.gh.Token, j.web, r.Repository, pr, j.subagents, j.model, review.ReplyPrompt); err != nil {
 		return err
 	}
 

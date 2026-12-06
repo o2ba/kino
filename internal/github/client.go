@@ -10,7 +10,21 @@ import (
 	"net/url"
 )
 
-const defaultAPI = "https://api.github.com"
+const (
+	DefaultAPI = "https://api.github.com"
+	DefaultWeb = "https://github.com"
+)
+
+type APIError struct {
+	Method string
+	Path   string
+	Status int
+	Body   string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("%s %s: %d: %s", e.Method, e.Path, e.Status, e.Body)
+}
 
 type Client struct {
 	http  *http.Client
@@ -106,7 +120,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("%s %s: %s: %s", method, path, resp.Status, msg)
+		return &APIError{Method: method, Path: path, Status: resp.StatusCode, Body: string(msg)}
 	}
 	if out == nil {
 		return nil

@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"strconv"
 
@@ -18,6 +20,7 @@ import (
 
 type reviewJob struct {
 	request   webhook.ReviewRequest
+	web       string
 	subagents config.Subagents
 	priority  []string
 	gh        *github.Client
@@ -25,6 +28,7 @@ type reviewJob struct {
 	model     string
 	effort    string
 	log       *slog.Logger
+	inThread  bool
 }
 
 func runReviewJob() error {
@@ -53,7 +57,7 @@ func runReviewJob() error {
 	if err != nil {
 		return fmt.Errorf("KINO_GITHUB_APP_ID: %w", err)
 	}
-	app, err := github.NewApp(id, []byte(appKey))
+	app, err := github.NewApp(id, []byte(appKey), envOr("KINO_GITHUB_API_URL", github.DefaultAPI))
 	if err != nil {
 		return err
 	}
@@ -71,6 +75,7 @@ func runReviewJob() error {
 
 	j := reviewJob{
 		request:   r,
+		web:       envOr("KINO_GITHUB_URL", github.DefaultWeb),
 		subagents: subagents,
 		priority:  priority,
 		gh:        gh,
@@ -90,9 +95,39 @@ func runReviewJob() error {
 		}
 	}
 	if r.ReplyTo != 0 {
-		return j.answerReply(ctx)
+		err = j.answerReply(ctx)
+	} else {
+		err = j.review(ctx)
 	}
-	return j.review(ctx)
+	if err != nil {
+		j.reportFailure(ctx, err)
+	}
+	return err
+}
+
+// reportFailure tells the pull request that Kino stopped, because otherwise the person who asked sees only 👀.
+func (j *reviewJob) reportFailure(ctx context.Context, err error) {
+	r := j.request
+	message := review.FailureMessage(err)
+	var postErr error
+	if r.ReplyTo != 0 {
+		if !j.inThread {
+			return
+		}
+		postErr = j.gh.ReplyToReviewComment(ctx, r.Repository, r.PullRequest, r.ReplyTo, message)
+	} else {
+		postErr = j.gh.Comment(ctx, r.Repository, r.PullRequest, message)
+	}
+	if postErr != nil {
+		j.log.Warn("report failure", "error", postErr)
+	}
+}
+
+func envOr(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return fallback
 }
 
 func (j *reviewJob) review(ctx context.Context) error {
@@ -137,7 +172,7 @@ func (j *reviewJob) review(ctx context.Context) error {
 		return err
 	}
 	defer ws.remove()
-	if err := ws.prepare(ctx, j.gh.Token, r.Repository, pr, subagents, j.model, review.OrchestratorPrompt); err != nil {
+	if err := ws.prepare(ctx, j.gh.Token, j.web, r.Repository, pr, subagents, j.model, review.OrchestratorPrompt); err != nil {
 		return err
 	}
 
@@ -174,6 +209,12 @@ func (j *reviewJob) review(ctx context.Context) error {
 		"verdict", run.Result.Verdict, "comments", len(run.Result.Comments), "summary", run.Result.Summary)
 	posted := review.BuildReview(run.Result, pr.Head.SHA, files)
 	reviewID, err := j.gh.CreateReview(ctx, r.Repository, r.PullRequest, posted)
+	var apiErr *github.APIError
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusUnprocessableEntity && len(posted.Comments) > 0 {
+		j.log.Warn("GitHub refused the inline comments, posting them in the summary", "error", err)
+		posted = review.BuildReview(run.Result, pr.Head.SHA, nil)
+		reviewID, err = j.gh.CreateReview(ctx, r.Repository, r.PullRequest, posted)
+	}
 	if err != nil {
 		return err
 	}

@@ -96,6 +96,16 @@ func UnknownSubagentsMessage(unknown []string, subagents config.Subagents) strin
 	return fmt.Sprintf("Kino has no sub-agent named %s. Its sub-agents are %s.", codeList(unknown), codeList(SubagentNames(subagents)))
 }
 
+const maxErrorLength = 1000
+
+func FailureMessage(err error) string {
+	text := err.Error()
+	if len(text) > maxErrorLength {
+		text = strings.ToValidUTF8(text[:maxErrorLength], "") + "…"
+	}
+	return "Kino couldn't finish:\n\n````\n" + text + "\n````"
+}
+
 func NothingNewMessage(sha string) string {
 	return fmt.Sprintf("Nothing changed since my last review at %s.", sha)
 }
