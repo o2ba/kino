@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/o2ba/kino/internal/config"
 	"github.com/o2ba/kino/internal/server"
 	"github.com/o2ba/kino/internal/webhook"
 )
@@ -17,12 +19,16 @@ func serve() error {
 	if secret == "" {
 		return errors.New("KINO_WEBHOOK_SECRET is not set")
 	}
+	reviewers, err := config.ParseReviewers(os.Getenv("KINO_REVIEWERS"))
+	if err != nil {
+		return fmt.Errorf("KINO_REVIEWERS: %w", err)
+	}
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 
-	handler := webhook.NewHandler([]byte(secret), logReviewRequest)
+	handler := webhook.NewHandler([]byte(secret), reviewers, logReviewRequest)
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery())

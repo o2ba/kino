@@ -35,6 +35,11 @@ resource "google_cloud_run_v2_service" "webhook" {
       args  = ["serve"]
 
       env {
+        name  = "KINO_REVIEWERS"
+        value = jsonencode(var.reviewers)
+      }
+
+      env {
         name = "KINO_WEBHOOK_SECRET"
         value_source {
           secret_key_ref {
