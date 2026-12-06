@@ -1,19 +1,31 @@
 # Kino
 
-An AI code reviewer you request like a teammate, self-hosted on Cloud Run.
+An AI code reviewer you call from a pull request, self-hosted on Cloud Run.
 
-Request the Kino team as a reviewer on a pull request. An orchestrator reads the diff, picks which of your sub-agents it needs (accessibility, design guidelines, architecture...), runs them in parallel, settles findings that overlap or conflict, and posts one review. Each inline comment is tagged with the sub-agent that raised it, and the summary groups findings by sub-agent. Reply to a comment and Kino answers with the reasoning it had when it wrote it.
+Comment `/kino` on a pull request, or request the Kino team as a reviewer. An orchestrator reads the diff, picks which of your sub-agents it needs (accessibility, design guidelines, architecture...), runs them in parallel, settles findings that overlap or conflict, and posts one review. Each inline comment is tagged with the sub-agent that raised it, and the summary groups findings by sub-agent. Reply to a comment and Kino answers with the reasoning it had when it wrote it.
 
 A review that asks for changes opens with **Хочу перемен!**
 
+## Commands
+
+Comment on a pull request. Only people with write access can run them.
+
+| Comment | What Kino does |
+| --- | --- |
+| `/kino` | Reviews the whole pull request. |
+| `/kino a11y` | Runs only the named sub-agents, here `a11y`. Several names work too: `/kino a11y architecture`. |
+| `/kino re-review` | Reviews only the commits since Kino's last review. |
+
+Kino reacts with 👀 when it starts. Requesting the Kino team as a reviewer is the same as `/kino`.
+
 ## How it works
 
-1. GitHub sends a `pull_request` `review_requested` webhook to the Kino webhook service on Cloud Run.
-2. The service checks the `X-Hub-Signature-256` signature and keeps only requests for the Kino team.
+1. GitHub sends an `issue_comment` or `pull_request` `review_requested` webhook to the Kino webhook service on Cloud Run.
+2. The service checks the `X-Hub-Signature-256` signature and keeps only `/kino` commands from owners, members and collaborators, and review requests for the Kino team.
 3. A Cloud Tasks queue starts a Cloud Run job that checks out the pull request and runs the unmodified `claude` CLI as the orchestrator. Each sub-agent is built from the skills configured for it, read from the pull request's base branch so a pull request can't change its own reviewers.
 4. The job posts the review through the Kino GitHub App and keeps the Claude Code session in Cloud Storage, so a reply to a comment resumes it.
 
-Steps 1 to 3 exist so far, but the job only logs the request instead of reviewing it.
+Replies to comments don't resume the session yet.
 
 ## Running it
 
@@ -38,25 +50,43 @@ Receives GitHub webhook deliveries.
 | Route | Response |
 | --- | --- |
 | `GET /healthz` | `204` |
-| `POST /webhook` | `202` when the Kino team was requested, `204` for anything else, `401` for a bad signature |
+| `POST /webhook` | `202` for a `/kino` command or a request for the Kino team, `204` for anything else, `401` for a bad signature |
 
 Errors are JSON: `{"code": "invalid_signature", "message": "..."}`.
 
 ### `kino review`
 
-Reviews one pull request. The queue starts it as a Cloud Run job execution with `KINO_REVIEW_REQUEST` set to the review request JSON, plus `KINO_SUBAGENTS` from the job.
+Reviews one pull request. The queue starts it as a Cloud Run job execution with `KINO_REVIEW_REQUEST` set to the review request JSON.
+
+The job checks out the pull request's head, replaces its `.claude/`, `CLAUDE.md` and `AGENTS.md` with the base branch's, and copies each sub-agent's skills from the base branch into Claude Code's user skills. It then runs `claude -p` as the orchestrator, with one Claude Code sub-agent per configured sub-agent preloading its skills. Claude can only read files, start sub-agents, load skills and run `git diff`, `git log` and `git show`. The GitHub token is never written to disk, and Kino's own variables, including the App key, are removed from Claude's environment.
+
+Comments on lines outside the diff go into the summary, because GitHub only accepts inline comments on changed lines. Each review ends with a hidden `<!-- kino:head=<sha> -->` marker, which `/kino re-review` reads to find what it already reviewed.
+
+| Variable | Meaning |
+| --- | --- |
+| `KINO_REVIEW_REQUEST` | The review request JSON. Required. |
+| `KINO_SUBAGENTS` | Same as for `serve`. Required. |
+| `KINO_PRIORITY` | JSON list of sub-agent names in the order they win conflicts. Optional. |
+| `KINO_GITHUB_APP_ID` | The Kino GitHub App's ID. Required. |
+| `KINO_GITHUB_APP_KEY` | The App's private key, PEM. Required. |
+| `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Claude credential, see [Claude authentication](#claude-authentication). |
+| `KINO_MODEL`, `KINO_EFFORT` | Model and effort for the review. Optional. |
 
 ## Deploying to Google Cloud
 
 The Terraform module in `terraform/` deploys the webhook service to Cloud Run and pulls the image of its own version through an Artifact Registry mirror of GHCR. A module ref and an image tag always match.
 
-1. Store the GitHub App's webhook secret in Secret Manager. The module only reads it, so the value never enters Terraform state.
+1. Create a GitHub App with these repository permissions: Pull requests read and write, Issues read and write (for replies and reactions on `/kino` comments), Contents read. Subscribe it to Issue comment and Pull request events, generate a private key, and install it on your repositories. To also request Kino as a reviewer, create a team, for example `kino`, with access to those repositories.
+
+2. Store the secrets in Secret Manager. The module only reads them, so no value enters Terraform state.
 
    ```sh
-   openssl rand -hex 32 | gcloud secrets create kino-webhook-secret --data-file=- --project my-project
+   openssl rand -hex 32 | tee /dev/stderr | gcloud secrets create kino-webhook-secret --data-file=- --project my-project
+   gcloud secrets create kino-github-app-key --data-file=kino.private-key.pem --project my-project
+   printf %s "$ANTHROPIC_API_KEY" | gcloud secrets create kino-claude --data-file=- --project my-project
    ```
 
-2. Add the module and apply.
+3. Add the module and apply.
 
    ```hcl
    module "kino" {
@@ -65,9 +95,14 @@ The Terraform module in `terraform/` deploys the webhook service to Cloud Run an
      project           = "my-project"
      webhook_secret_id = "kino-webhook-secret"
 
+     github_app_id            = 123456
+     github_app_key_secret_id = "kino-github-app-key"
+     claude_secret_id         = "kino-claude"
+
      subagents = {
        a11y = {
-         skills = [
+         description = "SwiftUI views and anything a person sees or hears"
+         skills      = [
            ".claude/skills/accessibility-voiceover-specialist",
            ".claude/skills/accessibility-dynamic-type-specialist",
          ]
@@ -76,16 +111,24 @@ The Terraform module in `terraform/` deploys the webhook service to Cloud Run an
          skills = [".claude/skills/architecture-audit"]
        }
      }
+     priority = ["a11y", "architecture"]
    }
    ```
 
-3. Set the GitHub App's webhook URL to the `webhook_url` output, and its secret to the value from step 1.
+4. Set the GitHub App's webhook URL to the `webhook_url` output and its webhook secret to the value printed in step 2.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `project` | | Google Cloud project. |
 | `webhook_secret_id` | | Secret Manager secret holding the webhook secret. |
-| `subagents` | | Map of sub-agent name to `{ skills }`. Skills are skill directories in your repository, read from the pull request's base branch. |
+| `github_app_id` | | The Kino GitHub App's ID. |
+| `github_app_key_secret_id` | | Secret Manager secret holding the App's private key. |
+| `claude_secret_id` | | Secret Manager secret holding the Claude credential. |
+| `claude_auth` | `api_key` | `api_key` or `oauth_token`. |
+| `model` | Claude Code's default | Model for the review. |
+| `effort` | Claude Code's default | Effort level for the review. |
+| `subagents` | | Map of sub-agent name to `{ description, skills }`. The orchestrator runs a sub-agent when the change touches what its description names, and on every review when it has no description. Skills are skill directories in your repository, read from the pull request's base branch. |
+| `priority` | `[]` | Sub-agent names in the order they win conflicting findings. Empty lets the orchestrator decide, putting accessibility and correctness before style. |
 | `review_team` | `kino` | Slug of the team that stands for Kino. A GitHub App can't be requested as a reviewer, so a team does it. |
 | `region` | `us-east4` | Region for Cloud Run and the image mirror. |
 | `name` | `kino` | Prefix for every resource name. |

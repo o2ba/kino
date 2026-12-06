@@ -3,6 +3,7 @@ package webhook
 import (
 	"errors"
 	"os"
+	"reflect"
 	"testing"
 )
 
@@ -29,7 +30,7 @@ func TestParseReviewRequestTeam(t *testing.T) {
 		Team:           "kino",
 		RequestedBy:    "octocat",
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }

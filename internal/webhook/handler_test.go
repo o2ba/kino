@@ -54,6 +54,7 @@ func TestReceiveResponses(t *testing.T) {
 	ping := []byte(`{"zen":"Keep it logically awesome."}`)
 	otherTeam := bytes.Replace(team, []byte(`"kino"`), []byte(`"design"`), 1)
 	garbled := []byte(`{"action":"review_requested"`)
+	plainComment := []byte(`{"action":"created","issue":{"number":1,"pull_request":{}},"comment":{"id":1,"body":"nice","author_association":"OWNER"}}`)
 
 	tests := []struct {
 		name      string
@@ -66,6 +67,7 @@ func TestReceiveResponses(t *testing.T) {
 		{"bad signature", "pull_request", team, sign([]byte("wrong"), team), nil, http.StatusUnauthorized},
 		{"no signature", "pull_request", team, "", nil, http.StatusUnauthorized},
 		{"other event", "ping", ping, sign(testSecret, ping), nil, http.StatusNoContent},
+		{"comment without command", "issue_comment", plainComment, sign(testSecret, plainComment), nil, http.StatusNoContent},
 		{"person requested", "pull_request", user, sign(testSecret, user), nil, http.StatusNoContent},
 		{"other team", "pull_request", otherTeam, sign(testSecret, otherTeam), nil, http.StatusNoContent},
 		{"unreadable payload", "pull_request", garbled, sign(testSecret, garbled), nil, http.StatusBadRequest},
@@ -86,5 +88,23 @@ func TestReceiveResponses(t *testing.T) {
 				t.Errorf("dispatch called %d times", calls)
 			}
 		})
+	}
+}
+
+func TestReceiveDispatchesCommand(t *testing.T) {
+	body := []byte(`{"action":"created","issue":{"number":9,"pull_request":{"url":"u"}},"comment":{"id":55,"body":"/kino a11y","author_association":"MEMBER","user":{"login":"octocat"}},"repository":{"full_name":"o/r"},"installation":{"id":7}}`)
+	var got []ReviewRequest
+	dispatch := func(_ context.Context, r ReviewRequest) error {
+		got = append(got, r)
+		return nil
+	}
+
+	w := serve(t, dispatch, "issue_comment", body, sign(testSecret, body))
+
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want %d", w.Code, http.StatusAccepted)
+	}
+	if len(got) != 1 || got[0].CommentID != 55 || len(got[0].Subagents) != 1 || got[0].Subagents[0] != "a11y" {
+		t.Errorf("dispatched %+v", got)
 	}
 }

@@ -1,0 +1,100 @@
+package review
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+)
+
+type Workspace struct {
+	Dir     string
+	BaseSHA string
+	HeadSHA string
+}
+
+// Checkout passes the token in a per-command header, never in .git/config, so Claude can't read it.
+func Checkout(ctx context.Context, dir, token, repo, baseSHA, headSHA string) (*Workspace, error) {
+	auth := "AUTHORIZATION: basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token))
+	authEnv := []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.https://github.com/.extraheader", "GIT_CONFIG_VALUE_0=" + auth}
+
+	steps := [][]string{
+		{"init", "--quiet", dir},
+		{"-C", dir, "remote", "add", "origin", "https://github.com/" + repo + ".git"},
+		{"-C", dir, "fetch", "--quiet", "--filter=blob:none", "origin", baseSHA, headSHA},
+		{"-C", dir, "checkout", "--quiet", "--detach", headSHA},
+	}
+	for _, args := range steps {
+		if _, err := git(ctx, authEnv, args...); err != nil {
+			return nil, err
+		}
+	}
+	w := &Workspace{Dir: dir, BaseSHA: baseSHA, HeadSHA: headSHA}
+	if err := w.useBaseClaudeConfig(ctx); err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// useBaseClaudeConfig replaces the pull request's Claude Code config with the base branch's, so a pull request can't instruct its own reviewer.
+func (w *Workspace) useBaseClaudeConfig(ctx context.Context) error {
+	if err := os.RemoveAll(filepath.Join(w.Dir, ".claude")); err != nil {
+		return err
+	}
+	for _, name := range []string{"CLAUDE.md", "AGENTS.md"} {
+		path := filepath.Join(w.Dir, name)
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		content, err := git(ctx, nil, "-C", w.Dir, "show", w.BaseSHA+":"+name)
+		if err != nil {
+			continue
+		}
+		if err := os.WriteFile(path, content, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *Workspace) ExportFromBase(ctx context.Context, path, dest string) error {
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return err
+	}
+	archive := exec.CommandContext(ctx, "git", "-C", w.Dir, "archive", "--format=tar", w.BaseSHA, "--", path)
+	extract := exec.CommandContext(ctx, "tar", "-x", "-C", dest)
+	pipe, err := archive.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	extract.Stdin = pipe
+	var stderr bytes.Buffer
+	archive.Stderr = &stderr
+	if err := extract.Start(); err != nil {
+		return err
+	}
+	if err := archive.Run(); err != nil {
+		_ = extract.Wait()
+		return fmt.Errorf("%s is not on the base branch: %s", path, bytes.TrimSpace(stderr.Bytes()))
+	}
+	return extract.Wait()
+}
+
+func git(ctx context.Context, env []string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Env = append(os.Environ(), env...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		sub := args[0]
+		if sub == "-C" && len(args) > 2 {
+			sub = args[2]
+		}
+		return nil, fmt.Errorf("git %s: %w: %s", sub, err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	return stdout.Bytes(), nil
+}

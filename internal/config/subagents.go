@@ -12,12 +12,12 @@ import (
 var subagentName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 type Subagent struct {
-	Skills []string `json:"skills"`
+	Description string   `json:"description,omitempty"`
+	Skills      []string `json:"skills"`
 }
 
 type Subagents map[string]Subagent
 
-// ParseSubagents reads the JSON object the Terraform module passes as KINO_SUBAGENTS, keyed by sub-agent name.
 func ParseSubagents(raw string) (Subagents, error) {
 	var subagents Subagents
 	if err := json.Unmarshal([]byte(raw), &subagents); err != nil {
@@ -48,4 +48,26 @@ func validSkillPath(p string) bool {
 	}
 	clean := path.Clean(p)
 	return clean != "." && clean != ".." && !strings.HasPrefix(clean, "../")
+}
+
+// ParsePriority reads KINO_PRIORITY, the order in which sub-agents win conflicts. Empty means no order.
+func ParsePriority(raw string, subagents Subagents) ([]string, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var priority []string
+	if err := json.Unmarshal([]byte(raw), &priority); err != nil {
+		return nil, fmt.Errorf("decode priority: %w", err)
+	}
+	seen := map[string]bool{}
+	for _, name := range priority {
+		if _, ok := subagents[name]; !ok {
+			return nil, fmt.Errorf("priority names %q, which is not a sub-agent", name)
+		}
+		if seen[name] {
+			return nil, fmt.Errorf("priority names %q twice", name)
+		}
+		seen[name] = true
+	}
+	return priority, nil
 }

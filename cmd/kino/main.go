@@ -26,7 +26,7 @@ func main() {
 	case "serve":
 		err = serve()
 	case "review":
-		err = review()
+		err = reviewPullRequest()
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return

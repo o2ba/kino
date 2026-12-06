@@ -4,6 +4,23 @@ resource "google_service_account" "review" {
   display_name = "Kino review"
 }
 
+locals {
+  claude_env = var.claude_auth == "oauth_token" ? "CLAUDE_CODE_OAUTH_TOKEN" : "ANTHROPIC_API_KEY"
+  claude_options = {
+    KINO_MODEL  = var.model
+    KINO_EFFORT = var.effort
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "review" {
+  for_each = toset([var.github_app_key_secret_id, var.claude_secret_id])
+
+  project   = var.project
+  secret_id = each.value
+  role      = "roles/secretmanager.secretAccessor"
+  member    = google_service_account.review.member
+}
+
 resource "google_cloud_run_v2_job" "review" {
   project  = var.project
   location = var.region
@@ -28,6 +45,44 @@ resource "google_cloud_run_v2_job" "review" {
           value = jsonencode(var.subagents)
         }
 
+        env {
+          name  = "KINO_PRIORITY"
+          value = jsonencode(var.priority)
+        }
+
+        env {
+          name  = "KINO_GITHUB_APP_ID"
+          value = tostring(var.github_app_id)
+        }
+
+        env {
+          name = "KINO_GITHUB_APP_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = var.github_app_key_secret_id
+              version = "latest"
+            }
+          }
+        }
+
+        env {
+          name = local.claude_env
+          value_source {
+            secret_key_ref {
+              secret  = var.claude_secret_id
+              version = "latest"
+            }
+          }
+        }
+
+        dynamic "env" {
+          for_each = { for k, v in local.claude_options : k => v if v != null }
+          content {
+            name  = env.key
+            value = env.value
+          }
+        }
+
         resources {
           limits = {
             cpu    = var.job.cpu
@@ -38,5 +93,8 @@ resource "google_cloud_run_v2_job" "review" {
     }
   }
 
-  depends_on = [google_project_service.kino]
+  depends_on = [
+    google_project_service.kino,
+    google_secret_manager_secret_iam_member.review,
+  ]
 }

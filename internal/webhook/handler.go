@@ -39,24 +39,26 @@ func (h *Handler) Receive(c *gin.Context) {
 
 	event := c.GetHeader("X-GitHub-Event")
 	delivery := c.GetHeader("X-GitHub-Delivery")
-	if event != "pull_request" {
-		c.Status(http.StatusNoContent)
-		return
-	}
 
-	request, err := ParseReviewRequest(delivery, body)
+	var request ReviewRequest
+	switch event {
+	case "pull_request":
+		request, err = ParseReviewRequest(delivery, body)
+		if err == nil && request.Team != h.reviewTeam {
+			err = ErrIgnored
+		}
+	case "issue_comment":
+		request, err = ParseCommand(delivery, body)
+	default:
+		err = ErrIgnored
+	}
 	if errors.Is(err, ErrIgnored) {
 		c.Status(http.StatusNoContent)
 		return
 	}
 	if err != nil {
-		slog.WarnContext(c, "unreadable pull_request delivery", "delivery_id", delivery, "error", err)
-		apierr.Abort(c, http.StatusBadRequest, "invalid_payload", "The pull_request payload could not be read.")
-		return
-	}
-
-	if request.Team != h.reviewTeam {
-		c.Status(http.StatusNoContent)
+		slog.WarnContext(c, "unreadable delivery", "event", event, "delivery_id", delivery, "error", err)
+		apierr.Abort(c, http.StatusBadRequest, "invalid_payload", "The payload could not be read.")
 		return
 	}
 
