@@ -18,14 +18,15 @@ Comment on a pull request. Only people with write access can run them.
 
 Kino reacts with 👀 when it starts. Requesting the Kino team as a reviewer is the same as `/kino`.
 
+Reply in the thread of one of Kino's inline comments to argue with it or ask why. Kino resumes the session it reviewed in, rereads the code at the current head and answers in the thread: it explains the finding again or says it no longer applies. Kino keeps a review's session for 30 days by default; replies to older reviews get no answer.
+
 ## How it works
 
-1. GitHub sends an `issue_comment` or `pull_request` `review_requested` webhook to the Kino webhook service on Cloud Run.
-2. The service checks the `X-Hub-Signature-256` signature and keeps only `/kino` commands from owners, members and collaborators, and review requests for the Kino team.
+1. GitHub sends an `issue_comment`, `pull_request_review_comment` or `pull_request` `review_requested` webhook to the Kino webhook service on Cloud Run.
+2. The service checks the `X-Hub-Signature-256` signature and keeps only `/kino` commands and replies in review threads from owners, members and collaborators, and review requests for the Kino team.
 3. A Cloud Tasks queue starts a Cloud Run job that checks out the pull request and runs the unmodified `claude` CLI as the orchestrator. Each sub-agent is built from the skills configured for it, read from the pull request's base branch so a pull request can't change its own reviewers.
-4. The job posts the review through the Kino GitHub App and keeps the Claude Code session in Cloud Storage, so a reply to a comment resumes it.
-
-Replies to comments don't resume the session yet.
+4. The job posts the review through the Kino GitHub App and keeps the Claude Code session in Cloud Storage, keyed by the review's ID.
+5. A reply in one of the review's threads starts the same job. It restores the session, resumes it with `claude --resume` and the thread, posts the answer and stores the session again.
 
 ## Running it
 
@@ -56,11 +57,13 @@ Errors are JSON: `{"code": "invalid_signature", "message": "..."}`.
 
 ### `kino review`
 
-Reviews one pull request. The queue starts it as a Cloud Run job execution with `KINO_REVIEW_REQUEST` set to the review request JSON.
+Reviews one pull request, or answers a reply in one of Kino's review threads. The queue starts it as a Cloud Run job execution with `KINO_REVIEW_REQUEST` set to the review request JSON.
 
 The job checks out the pull request's head, replaces its `.claude/`, `CLAUDE.md` and `AGENTS.md` with the base branch's, and copies each sub-agent's skills from the base branch into Claude Code's user skills. It then runs `claude -p` as the orchestrator, with one Claude Code sub-agent per configured sub-agent preloading its skills. Claude can only read files, start sub-agents, load skills and run `git diff`, `git log` and `git show`. The GitHub token is never written to disk, and Kino's own variables, including the App key, are removed from Claude's environment.
 
 Comments on lines outside the diff go into the summary, because GitHub only accepts inline comments on changed lines. Each review ends with a hidden `<!-- kino:head=<sha> -->` marker, which `/kino re-review` reads to find what it already reviewed.
+
+After posting, the job stores the Claude Code transcripts as `<owner>/<repo>/reviews/<review id>.tar.gz` in the sessions bucket. A reply whose thread belongs to a review without a stored session is ignored, which is how Kino leaves other reviewers' threads alone. The job always works in the same directory under the temp folder, because Claude Code files a session under its working directory.
 
 | Variable | Meaning |
 | --- | --- |
@@ -69,6 +72,7 @@ Comments on lines outside the diff go into the summary, because GitHub only acce
 | `KINO_PRIORITY` | JSON list of sub-agent names in the order they win conflicts. Optional. |
 | `KINO_GITHUB_APP_ID` | The Kino GitHub App's ID. Required. |
 | `KINO_GITHUB_APP_KEY` | The App's private key, PEM. Required. |
+| `KINO_SESSIONS_BUCKET` | Cloud Storage bucket for review sessions. Required. |
 | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Claude credential, see [Claude authentication](#claude-authentication). |
 | `KINO_MODEL`, `KINO_EFFORT` | Model and effort for the review. Optional. |
 
@@ -76,7 +80,7 @@ Comments on lines outside the diff go into the summary, because GitHub only acce
 
 The Terraform module in `terraform/` deploys the webhook service to Cloud Run and pulls the image of its own version through an Artifact Registry mirror of GHCR. A module ref and an image tag always match.
 
-1. Create a GitHub App with these repository permissions: Pull requests read and write, Issues read and write (for replies and reactions on `/kino` comments), Contents read. Subscribe it to Issue comment and Pull request events, generate a private key, and install it on your repositories. To also request Kino as a reviewer, create a team, for example `kino`, with access to those repositories.
+1. Create a GitHub App with these repository permissions: Pull requests read and write, Issues read and write (for replies and reactions on `/kino` comments), Contents read. Subscribe it to Issue comment, Pull request and Pull request review comment events, generate a private key, and install it on your repositories. To also request Kino as a reviewer, create a team, for example `kino`, with access to those repositories.
 
 2. Store the secrets in Secret Manager. The module only reads them, so no value enters Terraform state.
 
@@ -135,9 +139,11 @@ The Terraform module in `terraform/` deploys the webhook service to Cloud Run an
 | `labels` | `{}` | Labels added to every resource. |
 | `image` | this version of `ghcr.io/o2ba/kino` | Full image reference, to pin or use a fork. |
 | `job` | `{ cpu = "2", memory = "4Gi", timeout = "1800s" }` | Resources and time limit for each review. |
+| `sessions_bucket` | `<project>-<name>-sessions` | Bucket for review sessions. Bucket names are global, so change it if that one is taken. |
+| `session_retention_days` | `30` | Days a review's session is kept. Replies to older reviews get no answer. |
 | `max_instances` | `2` | Most webhook instances Cloud Run may start. |
 
-Outputs: `webhook_url`, `image`, `service_account_emails`.
+Outputs: `webhook_url`, `image`, `sessions_bucket`, `service_account_emails`.
 
 ## Claude authentication
 

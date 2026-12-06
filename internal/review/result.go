@@ -39,3 +39,15 @@ const resultSchema = `{
   },
   "required": ["verdict", "summary", "comments"]
 }`
+
+type Reply struct {
+	Body string `json:"body"`
+}
+
+const replySchema = `{
+  "type": "object",
+  "properties": {
+    "body": {"type": "string", "minLength": 1}
+  },
+  "required": ["body"]
+}`

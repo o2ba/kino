@@ -115,6 +115,23 @@ variable "job" {
   default     = {}
 }
 
+variable "sessions_bucket" {
+  type        = string
+  description = "Name of the bucket that keeps review sessions. Defaults to <project>-<name>-sessions."
+  default     = null
+}
+
+variable "session_retention_days" {
+  type        = number
+  description = "Days Kino keeps a review's session. Replies to older reviews get no answer."
+  default     = 30
+
+  validation {
+    condition     = var.session_retention_days >= 1
+    error_message = "session_retention_days must be at least 1."
+  }
+}
+
 variable "max_instances" {
   type        = number
   description = "Most webhook service instances Cloud Run may start."

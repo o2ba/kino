@@ -72,8 +72,12 @@ func (c *Client) Files(ctx context.Context, repo string, number int) ([]File, er
 	}
 }
 
-func (c *Client) CreateReview(ctx context.Context, repo string, number int, r Review) error {
-	return c.do(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/pulls/%d/reviews", repo, number), r, nil)
+func (c *Client) CreateReview(ctx context.Context, repo string, number int, r Review) (int64, error) {
+	var out struct {
+		ID int64 `json:"id"`
+	}
+	err := c.do(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/pulls/%d/reviews", repo, number), r, &out)
+	return out.ID, err
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
