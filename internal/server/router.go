@@ -1,0 +1,14 @@
+package server
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/o2ba/kino/internal/webhook"
+)
+
+func RegisterRoutes(r *gin.Engine, h *webhook.Handler) {
+	r.GET("/healthz", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	r.POST("/webhook", h.Receive)
+}
