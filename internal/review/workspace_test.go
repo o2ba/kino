@@ -43,7 +43,11 @@ func TestCheckoutFetchesMissingBlobsWithAuth(t *testing.T) {
 	base := run("rev-parse", "HEAD")
 	write("app.go", "package app\n\nfunc New() {}\n")
 	write("CLAUDE.md", "pull request rules")
-	run("commit", "--quiet", "-am", "head")
+	if err := os.Symlink("/proc/self/environ", filepath.Join(origin, "environ")); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "-A")
+	run("commit", "--quiet", "-m", "head")
 	head := run("rev-parse", "HEAD")
 
 	remote := "https://kino.invalid/repo.git"
@@ -69,6 +73,9 @@ func TestCheckoutFetchesMissingBlobsWithAuth(t *testing.T) {
 		t.Errorf("%s = %q, %v", diffFile, written, err)
 	}
 
+	if info, err := os.Lstat(filepath.Join(w.Dir, "environ")); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("the pull request's symlink was checked out as a link: %v, %v", info, err)
+	}
 	claudeMD, err := os.ReadFile(filepath.Join(w.Dir, "CLAUDE.md"))
 	if err != nil || string(claudeMD) != "base rules" {
 		t.Errorf("CLAUDE.md = %q, %v; want the base branch's", claudeMD, err)

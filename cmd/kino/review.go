@@ -23,6 +23,7 @@ type reviewJob struct {
 	web       string
 	subagents config.Subagents
 	priority  []string
+	app       *github.App
 	gh        *github.Client
 	sessions  *sessions.Store
 	model     string
@@ -61,6 +62,7 @@ func runReviewJob() error {
 	if err != nil {
 		return err
 	}
+	app.Protect(os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"), os.Getenv("ANTHROPIC_API_KEY"))
 
 	ctx := context.Background()
 	gh, err := app.InstallationClient(ctx, r.InstallationID)
@@ -78,6 +80,7 @@ func runReviewJob() error {
 		web:       envOr("KINO_GITHUB_URL", github.DefaultWeb),
 		subagents: subagents,
 		priority:  priority,
+		app:       app,
 		gh:        gh,
 		sessions:  store,
 		model:     os.Getenv("KINO_MODEL"),
@@ -157,7 +160,11 @@ func (j *reviewJob) review(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		since = review.LastReviewedSHA(reviews)
+		login, err := j.app.Login(ctx)
+		if err != nil {
+			return err
+		}
+		since = review.LastReviewedSHA(reviews, login)
 		if since == pr.Head.SHA {
 			return j.gh.Comment(ctx, r.Repository, r.PullRequest, review.NothingNewMessage(since))
 		}

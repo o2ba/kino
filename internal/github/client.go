@@ -27,10 +27,11 @@ func (e *APIError) Error() string {
 }
 
 type Client struct {
-	http  *http.Client
-	api   string
-	auth  string
-	Token string
+	http    *http.Client
+	api     string
+	auth    string
+	Token   string
+	secrets []string
 }
 
 type PullRequest struct {
@@ -101,6 +102,9 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		if err != nil {
 			return err
 		}
+		if err := c.checkSecrets(in); err != nil {
+			return fmt.Errorf("%s %s: %w", method, path, err)
+		}
 		body = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.api+path, body)
@@ -131,6 +135,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 type PostedReview struct {
 	Body     string `json:"body"`
 	CommitID string `json:"commit_id"`
+	User     User   `json:"user"`
 }
 
 func (c *Client) Reviews(ctx context.Context, repo string, number int) ([]PostedReview, error) {

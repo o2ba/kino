@@ -57,16 +57,18 @@ func TestPromptChosenSince(t *testing.T) {
 func TestLastReviewedSHA(t *testing.T) {
 	a := strings.Repeat("a", 40)
 	b := strings.Repeat("b", 40)
+	c := strings.Repeat("c", 40)
+	kino := github.User{Login: "kino[bot]"}
 	reviews := []github.PostedReview{
-		{Body: "x " + reviewedMarkerFor(a)},
-		{Body: "a person's review"},
-		{Body: "y " + reviewedMarkerFor(b)},
-		{Body: "another person's review"},
+		{Body: "x " + reviewedMarkerFor(a), User: kino},
+		{Body: "a person's review", User: github.User{Login: "octocat"}},
+		{Body: "y " + reviewedMarkerFor(b), User: kino},
+		{Body: "spoofed " + reviewedMarkerFor(c), User: github.User{Login: "mallory"}},
 	}
-	if got := LastReviewedSHA(reviews); got != b {
+	if got := LastReviewedSHA(reviews, "kino[bot]"); got != b {
 		t.Errorf("got %q, want %q", got, b)
 	}
-	if got := LastReviewedSHA(nil); got != "" {
+	if got := LastReviewedSHA(nil, "kino[bot]"); got != "" {
 		t.Errorf("got %q", got)
 	}
 }

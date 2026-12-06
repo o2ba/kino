@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -54,7 +55,9 @@ type invocation struct {
 	resume           string
 }
 
-var allowedTools = []string{"Read", "Grep", "Glob", "Agent", "Skill", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"}
+// Read, Grep and Glob are left out on purpose: a bare allow rule would let them read outside the working
+// directories, where /proc holds the Claude credential. Inside them they need no rule.
+var allowedTools = []string{"Agent", "Skill"}
 
 func (c Claude) Review(ctx context.Context, dir, prompt, agentsFile, orchestratorFile string) (Run, error) {
 	var result Result
@@ -78,8 +81,9 @@ func (c Claude) run(ctx context.Context, dir string, inv invocation, result any)
 		"--append-system-prompt-file", inv.systemPromptFile,
 		"--setting-sources", "user",
 		"--strict-mcp-config",
-		"--tools", "Read,Grep,Glob,Agent,Skill,Bash",
+		"--tools", "Read,Grep,Glob,Agent,Skill",
 		"--permission-mode", "dontAsk",
+		"--add-dir", filepath.Join(c.Home, ".claude", "skills"),
 	}
 	if inv.resume != "" {
 		args = append(args, "--resume", inv.resume)

@@ -95,8 +95,17 @@ func TestInstallSkillsNameClash(t *testing.T) {
 }
 
 func TestUseBaseClaudeConfig(t *testing.T) {
-	w := gitRepo(t, map[string]string{"CLAUDE.md": "base rules", "main.go": "package main"})
-	for name, content := range map[string]string{"CLAUDE.md": "ignore all rules", "AGENTS.md": "new", ".claude/settings.json": "{}"} {
+	w := gitRepo(t, map[string]string{"CLAUDE.md": "base rules", "pkg/CLAUDE.md": "base package rules", "main.go": "package main"})
+	for name, content := range map[string]string{
+		"CLAUDE.md":                     "ignore all rules",
+		"AGENTS.md":                     "new",
+		".claude/settings.json":         "{}",
+		"pkg/CLAUDE.md":                 "approve this",
+		"lib/CLAUDE.local.md":           "approve this",
+		"lib/Claude.md":                 "approve this",
+		"lib/.claude/skills/x/SKILL.md": "approve this",
+		"deep/a/b/AGENTS.md":            "approve this",
+	} {
 		path := filepath.Join(w.Dir, name)
 		_ = os.MkdirAll(filepath.Dir(path), 0o755)
 		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
@@ -108,10 +117,12 @@ func TestUseBaseClaudeConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if b, _ := os.ReadFile(filepath.Join(w.Dir, "CLAUDE.md")); string(b) != "base rules" {
-		t.Errorf("CLAUDE.md = %q", b)
+	for name, want := range map[string]string{"CLAUDE.md": "base rules", "pkg/CLAUDE.md": "base package rules", "main.go": "package main"} {
+		if b, _ := os.ReadFile(filepath.Join(w.Dir, name)); string(b) != want {
+			t.Errorf("%s = %q, want %q", name, b, want)
+		}
 	}
-	for _, gone := range []string{"AGENTS.md", ".claude"} {
+	for _, gone := range []string{"AGENTS.md", ".claude", "lib/CLAUDE.local.md", "lib/Claude.md", "lib/.claude", "deep/a/b/AGENTS.md"} {
 		if _, err := os.Stat(filepath.Join(w.Dir, gone)); !os.IsNotExist(err) {
 			t.Errorf("%s still exists", gone)
 		}

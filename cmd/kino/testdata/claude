@@ -20,6 +20,7 @@ done
 cp "$agents" "$run/agents.json"
 cp "$system" "$run/system-prompt.md"
 cp -R "$HOME/.claude/skills" "$run/skills"
+cp "$HOME/.claude/settings.json" "$run/settings.json"
 [ -d .kino ] && cp -R .kino "$run/kino"
 [ -f CLAUDE.md ] && cp CLAUDE.md "$run/CLAUDE.md"
 [ -e .claude ] && touch "$run/has-dot-claude"
