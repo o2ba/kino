@@ -14,25 +14,32 @@ type Workspace struct {
 	Dir     string
 	BaseSHA string
 	HeadSHA string
+	auth    []string
 }
 
 // Checkout passes the token in a per-command header, never in .git/config, so Claude can't read it.
+// The clone is blobless, so every git command that may fetch a missing blob runs with that header,
+// and the diff's blobs are fetched up front for Claude, whose git commands run without it.
 func Checkout(ctx context.Context, dir, token, repo, baseSHA, headSHA string) (*Workspace, error) {
 	auth := "AUTHORIZATION: basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token))
 	authEnv := []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.https://github.com/.extraheader", "GIT_CONFIG_VALUE_0=" + auth}
+	return checkout(ctx, dir, "https://github.com/"+repo+".git", authEnv, baseSHA, headSHA)
+}
 
+func checkout(ctx context.Context, dir, remote string, authEnv []string, baseSHA, headSHA string) (*Workspace, error) {
 	steps := [][]string{
 		{"init", "--quiet", dir},
-		{"-C", dir, "remote", "add", "origin", "https://github.com/" + repo + ".git"},
+		{"-C", dir, "remote", "add", "origin", remote},
 		{"-C", dir, "fetch", "--quiet", "--filter=blob:none", "origin", baseSHA, headSHA},
 		{"-C", dir, "checkout", "--quiet", "--detach", headSHA},
+		{"-C", dir, "diff", "--numstat", baseSHA + "..." + headSHA},
 	}
 	for _, args := range steps {
 		if _, err := git(ctx, authEnv, args...); err != nil {
 			return nil, err
 		}
 	}
-	w := &Workspace{Dir: dir, BaseSHA: baseSHA, HeadSHA: headSHA}
+	w := &Workspace{Dir: dir, BaseSHA: baseSHA, HeadSHA: headSHA, auth: authEnv}
 	if err := w.useBaseClaudeConfig(ctx); err != nil {
 		return nil, err
 	}
@@ -49,7 +56,7 @@ func (w *Workspace) useBaseClaudeConfig(ctx context.Context) error {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		content, err := git(ctx, nil, "-C", w.Dir, "show", w.BaseSHA+":"+name)
+		content, err := git(ctx, w.auth, "-C", w.Dir, "show", w.BaseSHA+":"+name)
 		if err != nil {
 			continue
 		}
@@ -65,6 +72,7 @@ func (w *Workspace) ExportFromBase(ctx context.Context, path, dest string) error
 		return err
 	}
 	archive := exec.CommandContext(ctx, "git", "-C", w.Dir, "archive", "--format=tar", w.BaseSHA, "--", path)
+	archive.Env = append(os.Environ(), w.auth...)
 	extract := exec.CommandContext(ctx, "tar", "-x", "-C", dest)
 	pipe, err := archive.StdoutPipe()
 	if err != nil {
