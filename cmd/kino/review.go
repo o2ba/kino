@@ -52,9 +52,42 @@ func reviewPullRequest() error {
 	if err != nil {
 		return err
 	}
+	if r.CommentID != 0 {
+		allowed, err := gh.CanWrite(ctx, r.Repository, r.RequestedBy)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			log.Info("ignored a command from someone without write access", "user", r.RequestedBy)
+			return nil
+		}
+		if err := gh.ReactToComment(ctx, r.Repository, r.CommentID, "eyes"); err != nil {
+			log.Warn("react to command", "error", err)
+		}
+	}
+	chosen := len(r.Subagents) > 0
+	if chosen {
+		only, unknown := review.Only(subagents, r.Subagents)
+		if len(unknown) > 0 {
+			return gh.Comment(ctx, r.Repository, r.PullRequest, review.UnknownSubagentsMessage(unknown, subagents))
+		}
+		subagents = only
+	}
+
 	pr, err := gh.PullRequest(ctx, r.Repository, r.PullRequest)
 	if err != nil {
 		return err
+	}
+	var since string
+	if r.ReReview {
+		reviews, err := gh.Reviews(ctx, r.Repository, r.PullRequest)
+		if err != nil {
+			return err
+		}
+		since = review.LastReviewedSHA(reviews)
+		if since == pr.Head.SHA {
+			return gh.Comment(ctx, r.Repository, r.PullRequest, review.NothingNewMessage(since))
+		}
 	}
 	files, err := gh.Files(ctx, r.Repository, r.PullRequest)
 	if err != nil {
@@ -91,10 +124,19 @@ func reviewPullRequest() error {
 		return err
 	}
 
-	log.Info("review started", "head_sha", pr.Head.SHA, "subagents", len(subagents))
+	log.Info("review started", "head_sha", pr.Head.SHA, "subagents", len(subagents), "since", since)
 	claude := review.Claude{Model: model, Effort: os.Getenv("KINO_EFFORT"), Home: home, Env: review.ClaudeEnv()}
-	prompt := review.RequestPrompt(r.Repository, r.PullRequest, pr, files, subagents, priority)
-	run, err := claude.Review(ctx, w.Dir, prompt, agentsFile, orchestratorFile)
+	request := review.Request{
+		Repository:  r.Repository,
+		Number:      r.PullRequest,
+		PullRequest: pr,
+		Files:       files,
+		Subagents:   subagents,
+		Priority:    priority,
+		Chosen:      chosen,
+		SinceSHA:    since,
+	}
+	run, err := claude.Review(ctx, w.Dir, request.Prompt(), agentsFile, orchestratorFile)
 	if err != nil {
 		return fmt.Errorf("session %s: %w", run.SessionID, err)
 	}

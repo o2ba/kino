@@ -6,16 +6,19 @@ import (
 	"fmt"
 )
 
-var ErrIgnored = errors.New("event asks no team for a review")
+var ErrIgnored = errors.New("event asks Kino for no review")
 
 type ReviewRequest struct {
-	DeliveryID     string `json:"delivery_id"`
-	InstallationID int64  `json:"installation_id"`
-	Repository     string `json:"repository"`
-	PullRequest    int    `json:"pull_request"`
-	HeadSHA        string `json:"head_sha"`
-	Team           string `json:"team"`
-	RequestedBy    string `json:"requested_by"`
+	DeliveryID     string   `json:"delivery_id"`
+	InstallationID int64    `json:"installation_id"`
+	Repository     string   `json:"repository"`
+	PullRequest    int      `json:"pull_request"`
+	HeadSHA        string   `json:"head_sha"`
+	Team           string   `json:"team,omitempty"`
+	CommentID      int64    `json:"comment_id,omitempty"`
+	Subagents      []string `json:"subagents,omitempty"`
+	ReReview       bool     `json:"re_review,omitempty"`
+	RequestedBy    string   `json:"requested_by"`
 }
 
 type pullRequestEvent struct {

@@ -2,6 +2,7 @@ package queue
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/o2ba/kino/internal/webhook"
@@ -43,7 +44,7 @@ func TestNewTask(t *testing.T) {
 	if err := json.Unmarshal([]byte(override.Env[0].Value), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got != r {
+	if !reflect.DeepEqual(got, r) {
 		t.Errorf("review request = %+v, want %+v", got, r)
 	}
 }

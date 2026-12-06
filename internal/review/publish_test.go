@@ -36,7 +36,7 @@ func TestBuildReview(t *testing.T) {
 
 func TestBuildReviewComment(t *testing.T) {
 	got := BuildReview(Result{Verdict: VerdictComment, Summary: "Nothing to change."}, "abc", nil)
-	if got.Event != "COMMENT" || got.Body != "Nothing to change." {
+	if got.Event != "COMMENT" || got.Body != "Nothing to change.\n\n<!-- kino:head=abc -->" {
 		t.Errorf("got %+v", got)
 	}
 }

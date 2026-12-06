@@ -43,6 +43,7 @@ func BuildReview(r Result, headSHA string, files []github.File) github.Review {
 		}
 	}
 
+	body.WriteString("\n\n" + reviewedMarkerFor(headSHA))
 	return github.Review{CommitID: headSHA, Body: body.String(), Event: event, Comments: inline}
 }
 

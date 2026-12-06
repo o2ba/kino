@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 )
 
 const defaultAPI = "https://api.github.com"
@@ -107,4 +108,42 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		return nil
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+type PostedReview struct {
+	Body     string `json:"body"`
+	CommitID string `json:"commit_id"`
+}
+
+func (c *Client) Reviews(ctx context.Context, repo string, number int) ([]PostedReview, error) {
+	var all []PostedReview
+	for page := 1; ; page++ {
+		var reviews []PostedReview
+		path := fmt.Sprintf("/repos/%s/pulls/%d/reviews?per_page=100&page=%d", repo, number, page)
+		if err := c.do(ctx, http.MethodGet, path, nil, &reviews); err != nil {
+			return nil, err
+		}
+		all = append(all, reviews...)
+		if len(reviews) < 100 {
+			return all, nil
+		}
+	}
+}
+
+func (c *Client) CanWrite(ctx context.Context, repo, login string) (bool, error) {
+	var out struct {
+		Permission string `json:"permission"`
+	}
+	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/collaborators/%s/permission", repo, url.PathEscape(login)), nil, &out); err != nil {
+		return false, err
+	}
+	return out.Permission == "admin" || out.Permission == "maintain" || out.Permission == "write", nil
+}
+
+func (c *Client) ReactToComment(ctx context.Context, repo string, commentID int64, content string) error {
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/issues/comments/%d/reactions", repo, commentID), map[string]string{"content": content}, nil)
+}
+
+func (c *Client) Comment(ctx context.Context, repo string, number int, body string) error {
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/issues/%d/comments", repo, number), map[string]string{"body": body}, nil)
 }

@@ -1,15 +1,27 @@
 # Kino
 
-An AI code reviewer you request like a teammate, self-hosted on Cloud Run.
+An AI code reviewer you call from a pull request, self-hosted on Cloud Run.
 
-Request the Kino team as a reviewer on a pull request. An orchestrator reads the diff, picks which of your sub-agents it needs (accessibility, design guidelines, architecture...), runs them in parallel, settles findings that overlap or conflict, and posts one review. Each inline comment is tagged with the sub-agent that raised it, and the summary groups findings by sub-agent. Reply to a comment and Kino answers with the reasoning it had when it wrote it.
+Comment `/kino` on a pull request, or request the Kino team as a reviewer. An orchestrator reads the diff, picks which of your sub-agents it needs (accessibility, design guidelines, architecture...), runs them in parallel, settles findings that overlap or conflict, and posts one review. Each inline comment is tagged with the sub-agent that raised it, and the summary groups findings by sub-agent. Reply to a comment and Kino answers with the reasoning it had when it wrote it.
 
 A review that asks for changes opens with **Хочу перемен!**
 
+## Commands
+
+Comment on a pull request. Only people with write access can run them.
+
+| Comment | What Kino does |
+| --- | --- |
+| `/kino` | Reviews the whole pull request. |
+| `/kino a11y` | Runs only the named sub-agents, here `a11y`. Several names work too: `/kino a11y architecture`. |
+| `/kino re-review` | Reviews only the commits since Kino's last review. |
+
+Kino reacts with 👀 when it starts. Requesting the Kino team as a reviewer is the same as `/kino`.
+
 ## How it works
 
-1. GitHub sends a `pull_request` `review_requested` webhook to the Kino webhook service on Cloud Run.
-2. The service checks the `X-Hub-Signature-256` signature and keeps only requests for the Kino team.
+1. GitHub sends an `issue_comment` or `pull_request` `review_requested` webhook to the Kino webhook service on Cloud Run.
+2. The service checks the `X-Hub-Signature-256` signature and keeps only `/kino` commands from owners, members and collaborators, and review requests for the Kino team.
 3. A Cloud Tasks queue starts a Cloud Run job that checks out the pull request and runs the unmodified `claude` CLI as the orchestrator. Each sub-agent is built from the skills configured for it, read from the pull request's base branch so a pull request can't change its own reviewers.
 4. The job posts the review through the Kino GitHub App and keeps the Claude Code session in Cloud Storage, so a reply to a comment resumes it.
 
@@ -38,7 +50,7 @@ Receives GitHub webhook deliveries.
 | Route | Response |
 | --- | --- |
 | `GET /healthz` | `204` |
-| `POST /webhook` | `202` when the Kino team was requested, `204` for anything else, `401` for a bad signature |
+| `POST /webhook` | `202` for a `/kino` command or a request for the Kino team, `204` for anything else, `401` for a bad signature |
 
 Errors are JSON: `{"code": "invalid_signature", "message": "..."}`.
 
@@ -48,7 +60,7 @@ Reviews one pull request. The queue starts it as a Cloud Run job execution with 
 
 The job checks out the pull request's head, replaces its `.claude/`, `CLAUDE.md` and `AGENTS.md` with the base branch's, and copies each sub-agent's skills from the base branch into Claude Code's user skills. It then runs `claude -p` as the orchestrator, with one Claude Code sub-agent per configured sub-agent preloading its skills. Claude can only read files, start sub-agents, load skills and run `git diff`, `git log` and `git show`. The GitHub token is never written to disk, and Kino's own variables, including the App key, are removed from Claude's environment.
 
-Comments on lines outside the diff go into the summary, because GitHub only accepts inline comments on changed lines.
+Comments on lines outside the diff go into the summary, because GitHub only accepts inline comments on changed lines. Each review ends with a hidden `<!-- kino:head=<sha> -->` marker, which `/kino re-review` reads to find what it already reviewed.
 
 | Variable | Meaning |
 | --- | --- |
@@ -64,7 +76,7 @@ Comments on lines outside the diff go into the summary, because GitHub only acce
 
 The Terraform module in `terraform/` deploys the webhook service to Cloud Run and pulls the image of its own version through an Artifact Registry mirror of GHCR. A module ref and an image tag always match.
 
-1. Create a GitHub App with these repository permissions: Pull requests read and write, Contents read. Subscribe it to Pull request events, generate a private key, and install it on your repositories. Then create a team, for example `kino`, with access to those repositories.
+1. Create a GitHub App with these repository permissions: Pull requests read and write, Issues read and write (for replies and reactions on `/kino` comments), Contents read. Subscribe it to Issue comment and Pull request events, generate a private key, and install it on your repositories. To also request Kino as a reviewer, create a team, for example `kino`, with access to those repositories.
 
 2. Store the secrets in Secret Manager. The module only reads them, so no value enters Terraform state.
 
