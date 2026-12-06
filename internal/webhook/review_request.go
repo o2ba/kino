@@ -18,6 +18,7 @@ type ReviewRequest struct {
 	CommentID      int64    `json:"comment_id,omitempty"`
 	Subagents      []string `json:"subagents,omitempty"`
 	ReReview       bool     `json:"re_review,omitempty"`
+	ReplyTo        int64    `json:"reply_to,omitempty"`
 	RequestedBy    string   `json:"requested_by"`
 }
 

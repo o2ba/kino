@@ -23,36 +23,65 @@ type Run struct {
 	Result    Result
 }
 
+type ReplyRun struct {
+	SessionID string
+	Reply     Reply
+}
+
 type cliOutput struct {
-	Subtype          string  `json:"subtype"`
-	IsError          bool    `json:"is_error"`
-	SessionID        string  `json:"session_id"`
-	Result           string  `json:"result"`
-	StructuredOutput *Result `json:"structured_output"`
+	Subtype          string          `json:"subtype"`
+	IsError          bool            `json:"is_error"`
+	SessionID        string          `json:"session_id"`
+	Result           string          `json:"result"`
+	StructuredOutput json.RawMessage `json:"structured_output"`
+}
+
+type invocation struct {
+	prompt           string
+	schema           string
+	agentsFile       string
+	systemPromptFile string
+	resume           string
 }
 
 var allowedTools = []string{"Read", "Grep", "Glob", "Agent", "Skill", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"}
 
 func (c Claude) Review(ctx context.Context, dir, prompt, agentsFile, orchestratorFile string) (Run, error) {
+	var result Result
+	id, err := c.run(ctx, dir, invocation{prompt: prompt, schema: resultSchema, agentsFile: agentsFile, systemPromptFile: orchestratorFile}, &result)
+	return Run{SessionID: id, Result: result}, err
+}
+
+// Reply resumes the review's session, so the answer starts from the reasoning behind the comment.
+func (c Claude) Reply(ctx context.Context, dir, prompt, sessionID, agentsFile, replyFile string) (ReplyRun, error) {
+	var reply Reply
+	id, err := c.run(ctx, dir, invocation{prompt: prompt, schema: replySchema, agentsFile: agentsFile, systemPromptFile: replyFile, resume: sessionID}, &reply)
+	return ReplyRun{SessionID: id, Reply: reply}, err
+}
+
+func (c Claude) run(ctx context.Context, dir string, inv invocation, result any) (string, error) {
 	args := []string{
-		"-p", prompt,
+		"-p", inv.prompt,
 		"--output-format", "json",
-		"--json-schema", resultSchema,
-		"--agents", agentsFile,
-		"--append-system-prompt-file", orchestratorFile,
+		"--json-schema", inv.schema,
+		"--agents", inv.agentsFile,
+		"--append-system-prompt-file", inv.systemPromptFile,
 		"--setting-sources", "user",
 		"--strict-mcp-config",
 		"--tools", "Read,Grep,Glob,Agent,Skill,Bash",
 		"--permission-mode", "dontAsk",
-		"--allowedTools",
 	}
-	args = append(args, allowedTools...)
+	if inv.resume != "" {
+		args = append(args, "--resume", inv.resume)
+	}
 	if c.Model != "" {
 		args = append(args, "--model", c.Model)
 	}
 	if c.Effort != "" {
 		args = append(args, "--effort", c.Effort)
 	}
+	args = append(args, "--allowedTools")
+	args = append(args, allowedTools...)
 
 	cmd := exec.CommandContext(ctx, "claude", args...)
 	cmd.Dir = dir
@@ -64,12 +93,15 @@ func (c Claude) Review(ctx context.Context, dir, prompt, agentsFile, orchestrato
 
 	var out cliOutput
 	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
-		return Run{}, fmt.Errorf("claude: %v: %s", errors.Join(runErr, err), strings.TrimSpace(stderr.String()))
+		return "", fmt.Errorf("claude: %v: %s", errors.Join(runErr, err), strings.TrimSpace(stderr.String()))
 	}
-	if runErr != nil || out.IsError || out.StructuredOutput == nil {
-		return Run{SessionID: out.SessionID}, fmt.Errorf("claude ended with %s: %s", out.Subtype, out.Result)
+	if runErr != nil || out.IsError || len(out.StructuredOutput) == 0 {
+		return out.SessionID, fmt.Errorf("claude ended with %s: %s", out.Subtype, out.Result)
 	}
-	return Run{SessionID: out.SessionID, Result: *out.StructuredOutput}, nil
+	if err := json.Unmarshal(out.StructuredOutput, result); err != nil {
+		return out.SessionID, fmt.Errorf("claude structured output: %w", err)
+	}
+	return out.SessionID, nil
 }
 
 // ClaudeEnv is the job's environment without Kino's own variables, so Claude never sees the GitHub App key.

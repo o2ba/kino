@@ -4,6 +4,7 @@ resource "google_project_service" "kino" {
     "cloudtasks.googleapis.com",
     "run.googleapis.com",
     "secretmanager.googleapis.com",
+    "storage.googleapis.com",
   ])
 
   project            = var.project

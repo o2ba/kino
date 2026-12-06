@@ -8,6 +8,11 @@ output "image" {
   value       = local.image
 }
 
+output "sessions_bucket" {
+  description = "Bucket holding each review's Claude Code session."
+  value       = google_storage_bucket.sessions.name
+}
+
 output "service_account_emails" {
   description = "Service accounts Kino runs as."
   value = {

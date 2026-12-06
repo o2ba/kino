@@ -14,6 +14,9 @@ import (
 //go:embed prompts/orchestrator.md
 var OrchestratorPrompt string
 
+//go:embed prompts/reply.md
+var ReplyPrompt string
+
 //go:embed prompts/subagent.md
 var subagentPrompt string
 

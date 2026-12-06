@@ -49,6 +49,8 @@ func (h *Handler) Receive(c *gin.Context) {
 		}
 	case "issue_comment":
 		request, err = ParseCommand(delivery, body)
+	case "pull_request_review_comment":
+		request, err = ParseReply(delivery, body)
 	default:
 		err = ErrIgnored
 	}

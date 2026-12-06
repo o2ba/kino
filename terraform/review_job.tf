@@ -51,6 +51,11 @@ resource "google_cloud_run_v2_job" "review" {
         }
 
         env {
+          name  = "KINO_SESSIONS_BUCKET"
+          value = google_storage_bucket.sessions.name
+        }
+
+        env {
           name  = "KINO_GITHUB_APP_ID"
           value = tostring(var.github_app_id)
         }
@@ -96,5 +101,6 @@ resource "google_cloud_run_v2_job" "review" {
   depends_on = [
     google_project_service.kino,
     google_secret_manager_secret_iam_member.review,
+    google_storage_bucket_iam_member.review,
   ]
 }
