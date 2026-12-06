@@ -157,6 +157,8 @@ func (j *reviewJob) review(ctx context.Context) error {
 		return fmt.Errorf("session %s: %w", run.SessionID, err)
 	}
 
+	j.log.Info("review written", "session_id", run.SessionID, "turns", run.Usage.Turns, "duration_ms", run.Usage.DurationMS, "cost_usd", run.Usage.CostUSD,
+		"verdict", run.Result.Verdict, "comments", len(run.Result.Comments), "summary", run.Result.Summary)
 	posted := review.BuildReview(run.Result, pr.Head.SHA, files)
 	reviewID, err := j.gh.CreateReview(ctx, r.Repository, r.PullRequest, posted)
 	if err != nil {

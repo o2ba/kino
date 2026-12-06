@@ -58,6 +58,6 @@ func (j *reviewJob) answerReply(ctx context.Context) error {
 	if err := j.gh.ReplyToReviewComment(ctx, r.Repository, r.PullRequest, r.ReplyTo, run.Reply.Body); err != nil {
 		return err
 	}
-	j.log.Info("reply posted", "session_id", run.SessionID)
+	j.log.Info("reply posted", "session_id", run.SessionID, "turns", run.Usage.Turns, "duration_ms", run.Usage.DurationMS, "cost_usd", run.Usage.CostUSD)
 	return j.sessions.Save(ctx, key, run.SessionID, ws.projects())
 }
