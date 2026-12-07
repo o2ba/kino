@@ -30,7 +30,7 @@ type agentDefinition struct {
 	Model       string   `json:"model,omitempty"`
 }
 
-var readOnlyTools = []string{"Read", "Grep", "Glob", "Skill", "Bash"}
+var readOnlyTools = []string{"Read", "Grep", "Glob", "Skill"}
 
 func AgentsJSON(subagents config.Subagents, skills map[string][]string, model string) ([]byte, error) {
 	agents := map[string]agentDefinition{}

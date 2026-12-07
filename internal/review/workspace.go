@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -32,6 +34,7 @@ func Checkout(ctx context.Context, dir, token, web, repo, baseSHA, headSHA strin
 func checkout(ctx context.Context, dir, remote string, authEnv []string, baseSHA, headSHA string) (*Workspace, error) {
 	steps := [][]string{
 		{"init", "--quiet", dir},
+		{"-C", dir, "config", "core.symlinks", "false"},
 		{"-C", dir, "remote", "add", "origin", remote},
 		{"-C", dir, "fetch", "--quiet", "--filter=blob:none", "origin", baseSHA, headSHA},
 		{"-C", dir, "checkout", "--quiet", "--detach", headSHA},
@@ -49,25 +52,75 @@ func checkout(ctx context.Context, dir, remote string, authEnv []string, baseSHA
 	return w, nil
 }
 
-// useBaseClaudeConfig replaces the pull request's Claude Code config with the base branch's, so a pull request can't instruct its own reviewer.
+// useBaseClaudeConfig replaces the pull request's instruction files, at every depth, with the base branch's,
+// and removes every .claude folder, so a pull request can't instruct its own reviewer. Skills are installed apart.
 func (w *Workspace) useBaseClaudeConfig(ctx context.Context) error {
-	if err := os.RemoveAll(filepath.Join(w.Dir, ".claude")); err != nil {
+	err := filepath.WalkDir(w.Dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == w.Dir {
+			return nil
+		}
+		if d.IsDir() && d.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		if isClaudeConfig(d.Name()) {
+			if err := os.RemoveAll(path); err != nil {
+				return err
+			}
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
-	for _, name := range []string{"CLAUDE.md", "AGENTS.md"} {
-		path := filepath.Join(w.Dir, name)
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		content, err := git(ctx, w.auth, "-C", w.Dir, "show", w.BaseSHA+":"+name)
-		if err != nil {
-			continue
-		}
-		if err := os.WriteFile(path, content, 0o644); err != nil {
-			return err
+	entries, err := w.baseEntries(ctx)
+	if err != nil {
+		return err
+	}
+	var config []string
+	for _, e := range entries {
+		if name := path.Base(e.path); !e.symlink && isClaudeConfig(name) && name != ".claude" && !strings.Contains("/"+e.path, "/.claude/") {
+			config = append(config, e.path)
 		}
 	}
-	return nil
+	if len(config) == 0 {
+		return nil
+	}
+	return w.exportFromBase(ctx, config, w.Dir)
+}
+
+type treeEntry struct {
+	path    string
+	symlink bool
+}
+
+func (w *Workspace) baseEntries(ctx context.Context, paths ...string) ([]treeEntry, error) {
+	tree, err := git(ctx, w.auth, append([]string{"-C", w.Dir, "ls-tree", "-r", "-z", w.BaseSHA, "--"}, paths...)...)
+	if err != nil {
+		return nil, err
+	}
+	var entries []treeEntry
+	for _, line := range strings.Split(strings.TrimSuffix(string(tree), "\x00"), "\x00") {
+		meta, p, ok := strings.Cut(line, "\t")
+		if !ok {
+			continue
+		}
+		entries = append(entries, treeEntry{path: p, symlink: strings.HasPrefix(meta, "120000 ")})
+	}
+	return entries, nil
+}
+
+func isClaudeConfig(name string) bool {
+	switch strings.ToLower(name) {
+	case ".claude", "claude.md", "claude.local.md", "agents.md":
+		return true
+	}
+	return false
 }
 
 const diffDir = ".kino"
@@ -94,10 +147,25 @@ func (w *Workspace) WriteDiff(ctx context.Context, from, to, name string) (strin
 }
 
 func (w *Workspace) ExportFromBase(ctx context.Context, path, dest string) error {
+	return w.exportFromBase(ctx, []string{path}, dest)
+}
+
+// exportFromBase refuses symbolic links, because tar recreates them and one could lead Claude out of the
+// folders it may read.
+func (w *Workspace) exportFromBase(ctx context.Context, paths []string, dest string) error {
+	entries, err := w.baseEntries(ctx, paths...)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.symlink {
+			return fmt.Errorf("%s on the base branch is a symbolic link", e.path)
+		}
+	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
 	}
-	archive := exec.CommandContext(ctx, "git", "-C", w.Dir, "archive", "--format=tar", w.BaseSHA, "--", path)
+	archive := exec.CommandContext(ctx, "git", append([]string{"-C", w.Dir, "archive", "--format=tar", w.BaseSHA, "--"}, paths...)...)
 	archive.Env = append(os.Environ(), w.auth...)
 	extract := exec.CommandContext(ctx, "tar", "-x", "-C", dest)
 	pipe, err := archive.StdoutPipe()
@@ -112,7 +180,7 @@ func (w *Workspace) ExportFromBase(ctx context.Context, path, dest string) error
 	}
 	if err := archive.Run(); err != nil {
 		_ = extract.Wait()
-		return fmt.Errorf("%s is not on the base branch: %s", path, bytes.TrimSpace(stderr.Bytes()))
+		return fmt.Errorf("%s is not on the base branch: %s", strings.Join(paths, ", "), bytes.TrimSpace(stderr.Bytes()))
 	}
 	return extract.Wait()
 }

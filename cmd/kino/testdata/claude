@@ -1,6 +1,7 @@
 #!/bin/sh
 # Stands in for the claude CLI in e2e_test.go: records what the job gave it, keeps a session file where Claude Code would, and prints the canned result.
 set -eu
+if [ "${1:-}" = "--version" ]; then echo "${STUB_VERSION:-2.1.337} (Claude Code)"; exit 0; fi
 n=$(ls "$STUB_DIR" | grep -c '^run-' || true)
 run="$STUB_DIR/run-$n"
 mkdir -p "$run"
@@ -8,6 +9,7 @@ printf '%s\n' "$@" > "$run/args"
 pwd > "$run/cwd"
 echo "$HOME" > "$run/home"
 env | cut -d= -f1 | sort > "$run/env"
+env > "$run/environ"
 agents="" ; system="" ; resume=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -20,6 +22,7 @@ done
 cp "$agents" "$run/agents.json"
 cp "$system" "$run/system-prompt.md"
 cp -R "$HOME/.claude/skills" "$run/skills"
+cp "$HOME/.claude/settings.json" "$run/settings.json"
 [ -d .kino ] && cp -R .kino "$run/kino"
 [ -f CLAUDE.md ] && cp CLAUDE.md "$run/CLAUDE.md"
 [ -e .claude ] && touch "$run/has-dot-claude"

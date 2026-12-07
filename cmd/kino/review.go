@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/o2ba/kino/internal/claudeauth"
 	"github.com/o2ba/kino/internal/config"
 	"github.com/o2ba/kino/internal/github"
 	"github.com/o2ba/kino/internal/queue"
@@ -23,12 +24,14 @@ type reviewJob struct {
 	web       string
 	subagents config.Subagents
 	priority  []string
+	app       *github.App
 	gh        *github.Client
 	sessions  *sessions.Store
 	model     string
 	effort    string
 	log       *slog.Logger
 	inThread  bool
+	claudeEnv []string
 }
 
 func runReviewJob() error {
@@ -61,8 +64,17 @@ func runReviewJob() error {
 	if err != nil {
 		return err
 	}
-
 	ctx := context.Background()
+	if err := review.CheckClaudeVersion(ctx); err != nil {
+		return err
+	}
+	proxy, err := claudeauth.Start()
+	if err != nil {
+		return err
+	}
+	defer proxy.Close()
+	app.Protect(proxy.Credential())
+
 	gh, err := app.InstallationClient(ctx, r.InstallationID)
 	if err != nil {
 		return err
@@ -78,10 +90,12 @@ func runReviewJob() error {
 		web:       envOr("KINO_GITHUB_URL", github.DefaultWeb),
 		subagents: subagents,
 		priority:  priority,
+		app:       app,
 		gh:        gh,
 		sessions:  store,
 		model:     os.Getenv("KINO_MODEL"),
 		effort:    os.Getenv("KINO_EFFORT"),
+		claudeEnv: proxy.Env(review.ClaudeEnv()),
 		log:       slog.With("delivery_id", r.DeliveryID, "repository", r.Repository, "pull_request", r.PullRequest),
 	}
 	if r.CommentID != 0 {
@@ -157,7 +171,11 @@ func (j *reviewJob) review(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		since = review.LastReviewedSHA(reviews)
+		login, err := j.app.Login(ctx)
+		if err != nil {
+			return err
+		}
+		since = review.LastReviewedSHA(reviews, login)
 		if since == pr.Head.SHA {
 			return j.gh.Comment(ctx, r.Repository, r.PullRequest, review.NothingNewMessage(since))
 		}
@@ -200,13 +218,13 @@ func (j *reviewJob) review(ctx context.Context) error {
 		DiffFile:    diffFile,
 		SinceFile:   sinceFile,
 	}
-	run, err := ws.claude(j.model, j.effort).Review(ctx, ws.repo.Dir, request.Prompt(), ws.agentsFile, ws.systemPromptFile)
+	run, err := ws.claude(j).Review(ctx, ws.repo.Dir, request.Prompt(), ws.agentsFile, ws.systemPromptFile)
 	if err != nil {
 		return fmt.Errorf("session %s: %w", run.SessionID, err)
 	}
 
 	j.log.Info("review written", "session_id", run.SessionID, "turns", run.Usage.Turns, "duration_ms", run.Usage.DurationMS, "cost_usd", run.Usage.CostUSD,
-		"verdict", run.Result.Verdict, "comments", len(run.Result.Comments), "summary", run.Result.Summary)
+		"verdict", run.Result.Verdict, "comments", len(run.Result.Comments))
 	posted := review.BuildReview(run.Result, pr.Head.SHA, files)
 	reviewID, err := j.gh.CreateReview(ctx, r.Repository, r.PullRequest, posted)
 	var apiErr *github.APIError

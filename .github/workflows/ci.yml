@@ -32,6 +32,12 @@ jobs:
           tags: kino:ci
       - run: docker run --rm --entrypoint claude kino:ci --version
       - run: docker run --rm kino:ci help
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: CGO_ENABLED=0 go test -c -o kino.test ./cmd/kino
+      - name: Claude Code in the image keeps Claude in the checkout
+        run: docker run --rm -v "$PWD:/src:ro" -w /src/cmd/kino -e KINO_REAL_CLAUDE=1 --entrypoint /src/kino.test kino:ci -test.run TestRealClaude -test.v
 
   terraform:
     runs-on: ubuntu-latest

@@ -48,6 +48,9 @@ func (w *workspace) prepare(ctx context.Context, token, web, repo string, pr git
 		return err
 	}
 	w.repo = checkout
+	if err := review.WriteSettings(filepath.Join(w.home(), ".claude")); err != nil {
+		return err
+	}
 	skills, err := review.InstallSkills(ctx, checkout, subagents, filepath.Join(w.home(), ".claude"))
 	if err != nil {
 		return err
@@ -64,6 +67,6 @@ func (w *workspace) prepare(ctx context.Context, token, web, repo string, pr git
 	return os.WriteFile(w.systemPromptFile, []byte(systemPrompt), 0o600)
 }
 
-func (w *workspace) claude(model, effort string) review.Claude {
-	return review.Claude{Model: model, Effort: effort, Home: w.home(), Env: review.ClaudeEnv()}
+func (w *workspace) claude(j *reviewJob) review.Claude {
+	return review.Claude{Model: j.model, Effort: j.effort, Home: w.home(), Env: j.claudeEnv, Guard: j.app.Guard()}
 }

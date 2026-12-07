@@ -59,11 +59,17 @@ Errors are JSON: `{"code": "invalid_signature", "message": "..."}`.
 
 Reviews one pull request, or answers a reply in one of Kino's review threads. The queue starts it as a Cloud Run job execution with `KINO_REVIEW_REQUEST` set to the review request JSON.
 
-The job checks out the pull request's head, replaces its `.claude/`, `CLAUDE.md` and `AGENTS.md` with the base branch's, and copies each sub-agent's skills from the base branch into Claude Code's user skills. It then runs `claude -p` as the orchestrator, with one Claude Code sub-agent per configured sub-agent preloading its skills. Claude can only read files, start sub-agents, load skills and run `git diff`, `git log` and `git show`. The GitHub token is never written to disk, and Kino's own variables, including the App key, are removed from Claude's environment.
+The job checks out the pull request's head with symlinks as plain files, removes every `.claude/` folder, replaces every `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md`, at any depth, with the base branch's, and copies each sub-agent's skills from the base branch into Claude Code's user skills. It then runs `claude -p` as the orchestrator, with one Claude Code sub-agent per configured sub-agent preloading its skills.
+
+The Claude credential never reaches the `claude` process: the job starts a proxy on a loopback port, gives Claude a placeholder credential and that proxy as `ANTHROPIC_BASE_URL`, and the proxy adds the real credential on the way to Anthropic's API (or to the `ANTHROPIC_BASE_URL` the job was given). The job refuses to run with Claude Code older than 2.1.314, the first release with every permission setting it relies on.
+
+Claude has no shell and can't write. Its file tools only read the checkout and the installed skills: Claude Code's `blockReadsOutsideWorkingDirectories` is on and reads of `/proc`, `/sys`, `/dev` and `/etc` are denied, so a pull request can't get Claude to read the process environment, which holds the Claude credential. The GitHub token is never written to disk, and Kino's own variables, including the App key, are removed from Claude's environment. As a backstop for mistakes, the job refuses to post any text that holds the Claude credential, the installation token, a line of the App key, or anything shaped like an Anthropic key, a GitHub token or a private key; the review fails instead. Errors leave out Claude's own text when it holds one of these. Skills, and the instruction files put back from the base branch, can't contain symbolic links.
+
+`go test ./...` runs the whole job against a stand-in `claude`. With `KINO_REAL_CLAUDE=1`, `TestRealClaudeStaysInTheCheckout` runs the real `claude` binary against a fake Anthropic API that tries to read the environment, `/etc` and files outside the checkout, and checks Claude Code refuses each one. CI runs it inside the image.
 
 The job writes the pull request's diff to `.kino/pull-request.diff` in the checkout, and for a reply the changes since the commented commit to `.kino/since-comment.diff`, so Claude reads them with the Read tool instead of the shell.
 
-Comments on lines outside the diff go into the summary, because GitHub only accepts inline comments on changed lines. If GitHub still refuses the inline comments, the job posts the review again with every comment in the summary. Bodies longer than GitHub's limit are cut short with a note. When the job fails, it posts the error on the pull request, or in the thread when it was answering a reply, so a failed review is never silent. Each review ends with a hidden `<!-- kino:head=<sha> -->` marker, which `/kino re-review` reads to find what it already reviewed.
+Comments on lines outside the diff go into the summary, because GitHub only accepts inline comments on changed lines. If GitHub still refuses the inline comments, the job posts the review again with every comment in the summary. Bodies longer than GitHub's limit are cut short with a note. When the job fails, it posts the error on the pull request, or in the thread when it was answering a reply, so a failed review is never silent. Each review ends with a hidden `<!-- kino:head=<sha> -->` marker, which `/kino re-review` reads to find what it already reviewed. Only markers in the App's own reviews count.
 
 After posting, the job stores the Claude Code transcripts as `<owner>/<repo>/reviews/<review id>.tar.gz` in the sessions bucket. A reply whose thread belongs to a review without a stored session is ignored, which is how Kino leaves other reviewers' threads alone. The job always works in the same directory under the temp folder, because Claude Code files a session under its working directory.
 
@@ -97,7 +103,7 @@ The Terraform module in `terraform/` deploys the webhook service to Cloud Run an
 
    ```hcl
    module "kino" {
-     source = "github.com/o2ba/kino//terraform?ref=v0.2.4"
+     source = "github.com/o2ba/kino//terraform?ref=v0.3.0"
 
      project           = "my-project"
      webhook_secret_id = "kino-webhook-secret"

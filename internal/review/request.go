@@ -69,8 +69,12 @@ func reviewedMarkerFor(sha string) string {
 }
 
 // LastReviewedSHA returns the head commit of Kino's latest review, read from the marker it leaves in each review body.
-func LastReviewedSHA(reviews []github.PostedReview) string {
+// Only reviews by login count, because anyone can write the marker in a review of their own.
+func LastReviewedSHA(reviews []github.PostedReview, login string) string {
 	for i := len(reviews) - 1; i >= 0; i-- {
+		if reviews[i].User.Login != login {
+			continue
+		}
 		if m := reviewedMarker.FindStringSubmatch(reviews[i].Body); m != nil {
 			return m[1]
 		}

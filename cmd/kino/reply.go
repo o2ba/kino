@@ -57,7 +57,7 @@ func (j *reviewJob) answerReply(ctx context.Context) error {
 			j.log.Warn("diff since the comment", "error", err)
 		}
 	}
-	run, err := ws.claude(j.model, j.effort).Reply(ctx, ws.repo.Dir, request.Prompt(), sessionID, ws.agentsFile, ws.systemPromptFile)
+	run, err := ws.claude(j).Reply(ctx, ws.repo.Dir, request.Prompt(), sessionID, ws.agentsFile, ws.systemPromptFile)
 	if err != nil {
 		return fmt.Errorf("session %s: %w", run.SessionID, err)
 	}

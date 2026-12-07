@@ -16,13 +16,16 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/o2ba/kino/internal/secrets"
 )
 
 type App struct {
-	id   int64
-	key  *rsa.PrivateKey
-	http *http.Client
-	api  string
+	id    int64
+	key   *rsa.PrivateKey
+	http  *http.Client
+	api   string
+	guard *secrets.Guard
 }
 
 // NewApp talks to api, the REST API's base URL: DefaultAPI, or a GitHub Enterprise Server's.
@@ -31,7 +34,9 @@ func NewApp(id int64, privateKeyPEM []byte, api string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{id: id, key: key, http: http.DefaultClient, api: strings.TrimSuffix(api, "/")}, nil
+	guard := &secrets.Guard{}
+	guard.AddPEM(privateKeyPEM)
+	return &App{id: id, key: key, http: http.DefaultClient, api: strings.TrimSuffix(api, "/"), guard: guard}, nil
 }
 
 func parsePrivateKey(pemBytes []byte) (*rsa.PrivateKey, error) {
@@ -85,5 +90,22 @@ func (a *App) InstallationClient(ctx context.Context, installationID int64) (*Cl
 	if err := c.do(ctx, http.MethodPost, fmt.Sprintf("/app/installations/%d/access_tokens", installationID), nil, &out); err != nil {
 		return nil, fmt.Errorf("create installation token: %w", err)
 	}
-	return &Client{http: a.http, api: a.api, auth: "Bearer " + out.Token, Token: out.Token}, nil
+	a.guard.Add(out.Token)
+	return &Client{http: a.http, api: a.api, auth: "Bearer " + out.Token, Token: out.Token, guard: a.guard}, nil
+}
+
+// Login is the name the App posts under, such as kino[bot].
+func (a *App) Login(ctx context.Context) (string, error) {
+	token, err := a.jwt(time.Now())
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Slug string `json:"slug"`
+	}
+	c := &Client{http: a.http, api: a.api, auth: "Bearer " + token}
+	if err := c.do(ctx, http.MethodGet, "/app", nil, &out); err != nil {
+		return "", fmt.Errorf("read the App: %w", err)
+	}
+	return out.Slug + "[bot]", nil
 }
