@@ -103,7 +103,7 @@ The Terraform module in `terraform/` deploys the webhook service to Cloud Run an
 
    ```hcl
    module "kino" {
-     source = "github.com/o2ba/kino//terraform?ref=v0.2.5"
+     source = "github.com/o2ba/kino//terraform?ref=v0.3.0"
 
      project           = "my-project"
      webhook_secret_id = "kino-webhook-secret"
